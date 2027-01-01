@@ -25,6 +25,7 @@ const DIB = {
   vid: 'M3 5h18v14H3zM10 9l5 3-5 3z', map: 'M12 21s7-6.500 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12M12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5',
   tag: 'M3 12V4h8l10 10-8 8zM7.500 8h.01', sub: 'M12 16V4M7 9l5-5 5 5M4 20h16', per2: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
   edi: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', ojo: 'M2.500 12s3.500-6 9.500-6 9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6M12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', cap: 'M8 8h12v12H8zM16 8V4H4v12h4',
+  alb: 'M3 8h13v13H3zM7 8V4h14v13h-5M3 17l4-4 3 3 2-2 4 4', cor: 'M7 2v15h15M2 7h15v15', lin: 'M6 3v18M4 7h4M4 13h4M4 19h4M12 7h9M12 13h6M12 19h8', num: 'M3 20h18M6 20v-7M12 20V5M18 20v-10', izq: 'M4 10h10a6 6 0 0 1 0 12h-3M4 10l5-5M4 10l5 5', der: 'M20 10H10a6 6 0 0 0 0 12h3M20 10l-5-5M20 10l-5 5',
   mas: 'M12 5v14M5 12h14', men: 'M5 12h14', tod: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'};
 function ic(n) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -119,7 +120,7 @@ function entrar(err) {
 
 // ---- marco ----
 const TABS = [['personas', 'per', 'Personas'], ['arbol', 'arb', 'Árbol'], ['fotos', 'fot', 'Fotos'], ['recuerdos', 'rec', 'Recuerdos'], ['videos', 'vid', 'Videos'], ['mapa', 'map', 'Mapa']];
-const MADRE = {persona: 'personas', album: 'fotos', libro: 'recuerdos', video: 'videos'};
+const MADRE = {persona: 'personas', album: 'fotos', libro: 'recuerdos', video: 'videos', linea: 'personas', estadisticas: 'personas'};
 function marco(t, volver, ...der) {
   $('#top').replaceChildren(...[volver && h('button', {onclick: atras}, '‹ Volver'), h('h1', {}, t), ...der].filter(Boolean));
 }
@@ -139,7 +140,7 @@ const tablet = matchMedia('(min-width:740px) and (min-height:501px)');
 tablet.addEventListener('change', () => { if (!D || V || E) return; const p = ruta()[0]; dibujar(p === 'arbol' || p === 'mapa' || p === 'video'); });
 let ladoD = null, ladoL = null;
 function lado(r) {
-  const si = tablet.matches && /^(personas?)?$/.test(r); let l = $('#lado'); $('#medio').classList.toggle('con', si);
+  const si = tablet.matches && /^(personas?|linea)?$/.test(r); let l = $('#lado'); $('#medio').classList.toggle('con', si);
   if (!si) return; if (!l) { l = h('aside', {id: 'lado', 'aria-label': 'Personas'}); $('#medio').prepend(l); ladoL = listaPersonas(l, true); } else if (ladoD !== D) ladoL();
   ladoD = D;
 }
@@ -161,7 +162,7 @@ function dibujar(igual) {
   if (limpiar) { limpiar(!!dib); limpiar = null; }
   main.className = '';
   if (dib) { const q = h('div', {cls: 'queda'}, dib); $('#medio').append(q); q.animate([{opacity: 1}, {opacity: 0}], {duration: 280, easing: 'ease-in-out', fill: 'forwards'}); setTimeout(() => { q.remove(); dib.width = dib.height = 0; }, 290); }  // el árbol se desvanece sobre lo nuevo
-  ({arbol: vArbol, fotos: vFotos, album: vAlbum, recuerdos: vRecuerdos, libro: vLibro, videos: vVideos, video: vVideo, mapa: vMapa, persona: vPersona}[r] || vPersonas)(n);
+  ({arbol: vArbol, fotos: vFotos, album: vAlbum, recuerdos: vRecuerdos, libro: vLibro, videos: vVideos, video: vVideo, mapa: vMapa, persona: vPersona, linea: vLinea, estadisticas: vNumeros}[r] || vPersonas)(n);
   if (!igual && !dib && antes && antes !== act && !quieto()) $('#velo').animate([{opacity: .85}, {opacity: 0}], {duration: 190, easing: 'ease-out'});  // el velo, no la pantalla: animar lo que se desplaza parpadea en iPhone
   nav(MADRE[r] || r || 'personas');
   main.scrollTop = y; antes = act;
@@ -217,7 +218,7 @@ function menu() {
   main.replaceChildren(...[h('h2', {}, 'Este árbol'), pares([['Personas', D.personas.length], ['Fotos', D.fotos.filter(f => f.r !== 1 && !f.o).length], ['Libros', D.libros.length], ['Videos', D.videos.length], ['Genograma', 'v' + D.version]]),
     puede() && [h('h2', {}, 'Cambios'), h('p', {cls: 'gr'}, D.des ? `Último cambio: ${D.des[1]}` : 'Acá podés deshacer el último cambio hecho desde el teléfono. Los hechos en la PC se deshacen allá.'),
       D.des && h('button', {cls: 'bt s', onclick: async () => { if (await deshacer(D.des[0])) menu(); }}, 'Deshacer')],
-    h('button', {cls: 'bt s', onclick: () => dibujar()}, 'Volver'),
+    puede4() && h('button', {cls: 'bt', onclick: () => ir('/estadisticas')}, 'Estadísticas'), h('button', {cls: 'bt s', onclick: () => dibujar()}, 'Volver'),
     h('button', {cls: 'bt s', onclick: async () => {
       if (!confirm('¿Desvincular este dispositivo? Para volver a entrar vas a necesitar otro código.')) return;
       await fetch('/api/salir', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => 0); location.reload();
@@ -239,7 +240,7 @@ function vPersona(id, madre) {
   const perfil = () => { const l = fs.some(f => f.i === p.af) ? fs : [F.get(p.af)]; abrirVisor(l.map(f => ({f: f.i})), l.findIndex(f => f.i === p.af)); };  // la foto entera, con las demás al lado
   main.replaceChildren(...[h('div', {cls: 'cab'}, F.has(p.af) ? h('button', {cls: 'avb', 'aria-label': 'Ver la foto de perfil', onclick: perfil}, av(p, 1)) : av(p, 1), h('div', {}, h('h3', {}, p.n), p.ap && h('div', {}, p.ap), h('div', {cls: 'gr'}, p.y))),
     pares([['Nacimiento', dato(p.nf, p.nl)], ['Fallecimiento', dato(p.mf, p.ml) || (p.m ? 'Sin datos' : '')], ['Edad', p.ed]]),
-    puede() && h('button', {cls: 'acc an', onclick: () => pariente(p)}, ic('mas'), 'Agregar pariente'), puedeF() && h('button', {cls: 'acc', onclick: () => eligeFotos('photo', 0, [id])}, ic('sub'), 'Subir fotos suyas'),
+    puede() && h('button', {cls: 'acc an', onclick: () => pariente(p)}, ic('mas'), 'Agregar pariente'), puedeF() && h('button', {cls: 'acc', onclick: () => eligeFotos('photo', 0, [id])}, ic('sub'), 'Subir fotos suyas'), puede4() && h('button', {cls: 'acc', onclick: () => ir('/linea/' + id)}, ic('lin'), 'Línea de tiempo'),
     grupo('Padres', [p.pa, p.ma].map(i => caja(i))), grupo((p.pj || []).length > 1 ? 'Parejas' : 'Pareja', (p.pj || []).map(x => caja(x[0], x[1]))),
     grupo('Hijos', (p.hi || []).map(i => caja(i))), grupo('Hermanos', (p.hm || []).map(i => caja(i))), grupo('Amigos', (p.am || []).map(x => caja(x[0], x[1]))),
     texto('Biografía', p.bi), texto('Notas', p.no),
@@ -262,7 +263,7 @@ function vFotos() {
     let fs = D.fotos.filter(f => libre(f) && f.r !== 1);
     if (est.pf === 'albumes') {
       const as = D.albumes.filter(a => norm(a.n).includes(norm(est.fq)));
-      return g.replaceChildren(as.length ? h('div', {cls: 'gal an'}, as.map(a => { const f = a.f.map(i => F.get(i)).find(Boolean);
+      return g.replaceChildren(puede4() ? h('button', {cls: 'acc', style: 'margin:2px 0 14px', onclick: nuevoAlbum}, ic('mas'), 'Álbum nuevo') : '', as.length ? h('div', {cls: 'gal an'}, as.map(a => { const f = a.f.map(i => F.get(i)).find(Boolean);
         return h('button', {cls: 'ft', onclick: () => ir('/album/' + a.i)}, f && h('img', {src: img('p', f.i, 's', f.v), loading: 'lazy', alt: ''}), h('span', {}, `${a.n} (${a.f.length})`)); })) : h('p', {cls: 'vac'}, 'No hay álbumes.'));
     }
     if (est.pf === 'clas') fs = fs.filter(f => f.q || enAl.has(f.i));
@@ -276,7 +277,8 @@ function vFotos() {
 }
 function vAlbum(id) {
   const a = D.albumes.find(x => x.i === id); if (!a) return falta();
-  marco(a.n, true); main.replaceChildren(...galeria(a.f.map(i => F.get(i)).filter(Boolean).sort(porFecha)).filter(Boolean));
+  const fs = a.f.map(i => F.get(i)).filter(Boolean).sort(porFecha);
+  marco(a.n, true, puede4() && h('button', {onclick: () => edAlbum(a)}, 'Editar')); main.replaceChildren(...[h('p', {cls: 'gr', style: 'margin-bottom:8px'}, plural(fs.length, 'foto', 'fotos')), fs.length ? galeria(fs) : h('p', {cls: 'vac'}, 'Este álbum está vacío.')].flat(9).filter(Boolean));
 }
 const gLibros = ls => h('div', {cls: 'gal an'}, ls.map(b => h('button', {cls: 'ft', onclick: () => ir('/libro/' + b.i)}, h('img', {src: img('c', b.i, 's', b.v), loading: 'lazy', alt: ''}), h('span', {}, `📖 ${b.n}`))));
 const gVideos = vs => h('div', {cls: 'gal an'}, vs.map(v => h('button', {cls: 'ft', onclick: () => ir('/video/' + v.i)}, h('img', {src: img('v', v.i, 's', v.v), loading: 'lazy', alt: ''}), h('span', {}, `▶ ${v.n}`))));
@@ -485,7 +487,7 @@ function armaVisor(lista, i, libro, nuevas) {
   const W = () => li.clientWidth + SEP, act = () => S.get(i);
   const corre = (a, ms) => { x = a; pista.style.transition = ms && !quieto() ? `transform ${ms}ms cubic-bezier(.22,.8,.3,1)` : 'none'; pista.style.transform = `translate3d(${a}px,0,0)`; };
   const llena = () => {  // deja armadas solo la actual y las de al lado
-    for (const [k, o] of S) if (Math.abs(k - i) > 1 || o.f.i !== lista[k].f) { o.el.remove(); S.delete(k); }
+    for (const [k, o] of S) if (Math.abs(k - i) > 1 || o.f.i !== lista[k].f || o.f.v !== F.get(o.f.i)?.v) { o.el.remove(); S.delete(k); }
     for (const k of [i, i + 1, i - 1]) if (lista[k]) { let o = S.get(k); if (!o) { o = cuadro(F.get(lista[k].f), k === i ? cara : 'p', li); S.set(k, o); pista.append(o.el); } o.el.style.left = px((k - i) * W()); if (k !== i) o.cargando = null; o.nitida(); o.pone(); }
     const o = act(); o.cargando = si => { hd.hidden = !si; }; hd.hidden = true; Object.assign(t, o.t); o.t = t; o.pone();
   };
@@ -524,6 +526,7 @@ function armaVisor(lista, i, libro, nuevas) {
   };
   const datos = () => {
     if (lista.some(x => !F.has(x.f))) { if (!vivo) return; cerrarVisor(); if (!E) { callado = true; history.back(); setTimeout(() => { callado = false; }, 700); } return; }  // se borró o se deshizo la subida
+    if (!gira && act() && act().f.v !== F.get(lista[i].f).v) return rehace();  // se giró o recortó
     const f = F.get(lista[i].f), it = lista[i], q = (f.q || []).filter(p => P.has(p[0])), otras = D.fotos.filter(y => y.w === f.i || (f.w && (y.w === f.w || y.i === f.w) && y.i !== f.i));
     cuenta.textContent = `${it.t ? it.t + ' · ' : ''}${i + 1} de ${lista.length}`; ant.style.opacity = i ? '' : .3; sig.style.opacity = lista[i + 1] ? '' : .3; act().nombres(tags);
     const sobre = cara === 'e' || cara === 'f', bt = (x, c, g) => h('button', {onclick: () => voltea(c, g), onpointerdown: e => e.stopPropagation()}, x);
@@ -532,6 +535,8 @@ function armaVisor(lista, i, libro, nuevas) {
       etq && cara === 'p' ? [h('p', {cls: 'gr'}, 'Tocá en la foto a cada persona y elegí quién es.'), q.map(x => filaE(f, x)), accion('mas', 'Agregar sin ubicar', () => etiqueta(f, null)), accion('tag', 'Terminar de etiquetar', () => ponEtq(false), {'aria-pressed': 'true'})] : q.length && gente(q.map(p => p[0])),
       !etq && puedeF() && cara === 'p' && accion('tag', 'Etiquetar personas', () => ponEtq(true)), !etq && q.some(p => p[1] != null) && cara === 'p' && accion('ojo', tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto', () => { tags = !tags; datos(); }, {'aria-pressed': String(tags)}),
       !etq && puedeF() && cara === 'p' && accion('per2', 'Usar como foto de perfil', () => fotoPerfil(f)),
+      !etq && puede4() && !sobre && accion('cor', cara === 'b' ? 'Recortar o girar el dorso' : 'Recortar o girar', () => cortaFoto(f, cara)),
+      !etq && puede4() && !f.o && cara === 'p' && [accion('alb', 'Agregar a un álbum', () => aAlbum(f)), deAlbumes(f)],
       !etq && otras.map(y => accion('cap', y.d ? 'Otra versión: ' + y.d : 'Otra versión', () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); })),
       !nuevas && texto('Transcripción', f.t).map(claro), !nuevas && texto('Contexto histórico', f.c).map(claro)].flat(9).filter(Boolean);
     const y0 = da.scrollTop, misma = da.dataset.f === String(f.i); da.dataset.f = f.i;
@@ -978,6 +983,109 @@ async function fotoPerfil(f) {
 async function etiqueta(f, xy) {  // elige a alguien y lo marca; «Persona nueva» la crea primero
   const ya = new Set((f.q || []).filter(x => !xy || x[1] != null).map(x => x[0])), pon = i => hace('etiqueta', {f: f.i, p: i, xy, quitar: false}, `${quien(i)}: etiqueta guardada.`);
   const x = await conHoja(() => elige(xy ? '¿Quién es?' : '¿Quién aparece?', ya, {rec: D.rec, nueva: true})); if (x === 'nueva') return edPersona(0, {luego: pon}); if (x) await pon(x);
+}
+
+// ---- girar y recortar: se elige acá y lo hace la PC sobre la foto en su tamaño real ----
+const puede4 = () => !!(D && D.t4);
+const hojaCorte = (f, cara) => encima((s, ya) => {
+  const im = h('img', {src: img(cara, f.i, 'l', f.v), alt: '', draggable: 'false', style: 'transform-origin:50% 50%'}), cj = h('div', {cls: 'cor', hidden: true}, h('i'), h('i'), h('i'), h('i')), z = h('div', {cls: 'rec'}, im, cj);
+  let g = 0, b = [0, 0, 1, 1], W = 0, H = 0, L = 0, T = 0, ag = null, tg = 0;  // b: lo que queda, en fracciones de la foto ya girada
+  const entera = () => b.every((v, k) => Math.abs(v - (k > 1)) < .003), giro = () => (g % 360 + 360) % 360;
+  const pon = () => {
+    const zw = z.clientWidth, zh = z.clientHeight, nw = im.naturalWidth, nh = im.naturalHeight; if (!zw || !nw) return; const ac = giro() % 180, rw = ac ? nh : nw, rh = ac ? nw : nh, k = Math.min((zw - 44) / rw, (zh - 30) / rh);
+    W = rw * k; H = rh * k; L = (zw - W) / 2; T = (zh - H) / 2; Object.assign(im.style, {width: px(nw * k), height: px(nh * k), transform: `translate(${(zw - nw * k) / 2}px,${(zh - nh * k) / 2}px) rotate(${g}deg)`});
+    Object.assign(cj.style, {left: px(L + b[0] * W), top: px(T + b[1] * H), width: px((b[2] - b[0]) * W), height: px((b[3] - b[1]) * H)}); cj.hidden = false; si.disabled = !giro() && entera();
+  };
+  const gira = d => { g += d; b = d > 0 ? [1 - b[3], b[0], 1 - b[1], b[2]] : [b[1], 1 - b[2], b[3], 1 - b[0]]; if (!quieto()) { z.classList.add('gi'); clearTimeout(tg); tg = setTimeout(() => z.classList.remove('gi'), 260); } pon(); };
+  z.addEventListener('pointerdown', e => {
+    if (ag || !W) return; const r = z.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, x0 = L + b[0] * W, y0 = T + b[1] * H, x1 = L + b[2] * W, y1 = T + b[3] * H, t = 30;
+    if (x < x0 - t || x > x1 + t || y < y0 - t || y > y1 + t) return;
+    const tx = Math.min(t, (x1 - x0) / 3), ty = Math.min(t, (y1 - y0) / 3), l = x - x0 < tx, d = x1 - x < tx, a = y - y0 < ty, j = y1 - y < ty;  // con un recuadro chico, el medio lo sigue moviendo
+    ag = {id: e.pointerId, x, y, b: b.slice(), l, d, a, j, m: !(l || d || a || j)}; try { z.setPointerCapture(e.pointerId); } catch (x_) { /* ya se levantó */ } e.preventDefault();
+  });
+  z.addEventListener('pointermove', e => {
+    if (!ag || e.pointerId !== ag.id) return; const r = z.getBoundingClientRect(), dx = (e.clientX - r.left - ag.x) / W, dy = (e.clientY - r.top - ag.y) / H, o = ag.b, lim = (v, a, c) => Math.max(a, Math.min(c, v)), mx = Math.min(1, 44 / W), my = Math.min(1, 44 / H);
+    if (ag.m) { const p = lim(dx, -o[0], 1 - o[2]), q = lim(dy, -o[1], 1 - o[3]); b = [o[0] + p, o[1] + q, o[2] + p, o[3] + q]; }
+    else b = [ag.l ? lim(o[0] + dx, 0, o[2] - mx) : o[0], ag.a ? lim(o[1] + dy, 0, o[3] - my) : o[1], ag.d ? lim(o[2] + dx, o[0] + mx, 1) : o[2], ag.j ? lim(o[3] + dy, o[1] + my, 1) : o[3]];
+    pon();
+  });
+  for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) z.addEventListener(k, e => { if (ag && e.pointerId === ag.id) ag = null; });
+  const si = h('button', {cls: 'bt', disabled: true, onclick: () => ya({giro: giro(), recorte: entera() ? null : b.map(v => Math.max(0, Math.min(1, v)))})}, 'Guardar');
+  im.addEventListener('load', pon); new ResizeObserver(pon).observe(z); s.classList.add('osc');
+  s.append(h('div', {cls: 'cabl'}, h('b', {}, cara === 'b' ? 'Recortar o girar el dorso' : 'Recortar o girar'), h('button', {onclick: () => ya(null)}, 'Cancelar')), h('p', {cls: 'gr'}, 'Arrastrá los bordes o las esquinas: lo de afuera se descarta.'), z,
+    h('div', {cls: 'pie'}, h('button', {cls: 'bt s cu4', 'aria-label': 'Girar a la izquierda', onclick: () => gira(-90)}, ic('izq')), h('button', {cls: 'bt s cu4', 'aria-label': 'Girar a la derecha', onclick: () => gira(90)}, ic('der')), h('button', {cls: 'bt s', onclick: () => { b = [0, 0, 1, 1]; pon(); }}, 'Toda'), si));
+});
+async function cortaFoto(f, cara) {
+  const r = await conHoja(() => hojaCorte(f, cara)); if (!r) return; aviso('Guardando la foto...');
+  await hace('editar', {f: f.i, dorso: cara === 'b', giro: r.giro, recorte: r.recorte, v: f.v}, 'Foto guardada.');
+}
+
+// ---- álbumes: las fotos nunca se borran, solo entran o salen ----
+const album = (que, a, n, fotos, t) => hace('album', {que, a, n, fotos}, t);
+const deAlbumes = f => { const as = D.albumes.filter(a => a.f.includes(f.i)); return as.length ? h('p', {cls: 'gr alb'}, as.length === 1 ? 'En el álbum ' : 'En los álbumes ', as.map((a, k) => [k ? ', ' : '', h('button', {onclick: () => ir('/album/' + a.i)}, a.n)])) : null; };
+const pideNombre = (t, v, bot) => conHoja(() => encima((s, ya) => {
+  const c = campo('Nombre del álbum', v), va = () => { const x = c.val(); if (!x) return c.i.focus(); if (x === v) return ya(null); if (D.albumes.some(a => norm(a.n) === norm(x) && a.n !== v)) return aviso(`Ya hay un álbum llamado «${x}».`); ya(x); }; c.nombra(); c.i.addEventListener('keydown', e => { if (e.key === 'Enter') va(); });
+  s.append(h('div', {cls: 'cabl'}, h('b', {}, t), h('button', {onclick: () => ya(null)}, 'Cancelar')), h('div', {cls: 'cue'}, c.el, h('button', {cls: 'bt', onclick: va}, bot)));
+}));
+const marcaFotos = (t, fs, bot) => conHoja(() => encima((s, ya) => {  // elegir varias; lo marcado se conserva al buscar
+  const si = new Set(), q = h('input', {type: 'search', placeholder: 'Buscar por persona, lugar o texto', 'aria-label': 'Buscar fotos', autocomplete: 'off'}), l = h('div', {cls: 'cue'}), b = h('button', {cls: 'bt', disabled: true, onclick: () => ya([...si])}); let ob = null, tt = 0;
+  const cuenta = () => { b.disabled = !si.size; b.textContent = si.size ? `${bot} ${plural(si.size, 'foto', 'fotos')}` : 'Tocá las fotos que quieras'; };
+  const una = f => { const e = h('button', {cls: 'ft', 'aria-pressed': String(si.has(f.i)), 'aria-label': f.d || 'Foto', onclick: () => { if (!si.delete(f.i)) si.add(f.i); e.setAttribute('aria-pressed', String(si.has(f.i))); cuenta(); }}, h('img', {src: img('p', f.i, 's', f.v), loading: 'lazy', decoding: 'async', alt: ''})); return e; };
+  const pinta = () => {
+    ob?.disconnect(); const xs = filtra(fs, q.value), g = h('div', {cls: 'gal'}), fin = h('div', {style: 'height:1px'}); let n = 0;
+    const mas = () => { g.append(...xs.slice(n, n + 60).map(una)); n += 60; if (n >= xs.length) { ob.disconnect(); fin.remove(); } };
+    ob = new IntersectionObserver(e => { if (e[0].isIntersecting) mas(); }, {root: l, rootMargin: '900px'}); l.replaceChildren(...(xs.length ? [g, fin] : [h('p', {cls: 'vac'}, 'No hay fotos para mostrar.')])); l.scrollTop = 0; mas(); if (n < xs.length) ob.observe(fin);
+  };
+  q.addEventListener('input', () => { clearTimeout(tt); tt = setTimeout(pinta, 180); }); cuenta();
+  s.append(h('div', {cls: 'cabl'}, h('b', {}, t), h('button', {onclick: () => ya(null)}, 'Cancelar')), q, l, h('div', {cls: 'pie'}, b)); pinta();
+}));
+const ordenF = fs => fs.sort(est.po === 'fecha' ? porFecha : (a, b) => b.i - a.i), deGaleria = fuera => ordenF(D.fotos.filter(f => libre(f) && f.r !== 1 && !fuera.has(f.i)));
+async function nuevoAlbum() {
+  const n = await pideNombre('Álbum nuevo', '', 'Elegir las fotos'); if (!n) return; const fs = await marcaFotos(`Fotos para «${n}»`, deGaleria(new Set()), 'Agregar'); if (!fs) return;
+  if (await album('agregar', 0, n, fs, `Álbum «${n}» creado.`)) { const a = D.albumes.find(x => x.n === n); if (a && !V) ir('/album/' + a.i); }
+}
+async function aAlbum(f) {
+  const x = await opciones('¿A qué álbum?', [[-1, 'Álbum nuevo...'], ...D.albumes.map(a => [a.i, a.n + (a.f.includes(f.i) ? ' (ya está: tocá para quitarla)' : '')])]); if (!x) return;
+  if (x === -1) { const n = await pideNombre('Álbum nuevo', '', 'Crear'); if (n) await album('agregar', 0, n, [f.i], `Álbum «${n}» creado con esta foto.`); return; }
+  const a = D.albumes.find(y => y.i === x); if (!a) return;
+  if (!a.f.includes(f.i)) await album('agregar', x, '', [f.i], `Agregada a «${a.n}».`); else if (confirm(`¿Quitar esta foto del álbum «${a.n}»? La foto no se borra.`)) await album('quitar', x, '', [f.i], `Quitada de «${a.n}».`);
+}
+async function edAlbum(a) {
+  const x = await opciones(a.n, [[1, 'Agregar fotos'], a.f.length && [2, 'Quitar fotos'], [3, 'Cambiar el nombre'], [4, 'Eliminar el álbum']]);
+  if (x === 1) { const fs = await marcaFotos(`Agregar a «${a.n}»`, deGaleria(new Set(a.f)), 'Agregar'); if (fs) await album('agregar', a.i, '', fs, `${plural(fs.length, 'foto agregada', 'fotos agregadas')}.`); }
+  if (x === 2) { const fs = await marcaFotos(`Quitar de «${a.n}»`, a.f.map(i => F.get(i)).filter(Boolean).sort(porFecha), 'Quitar'); if (fs && confirm(`¿Quitar ${plural(fs.length, 'foto', 'fotos')} del álbum? No se ${fs.length === 1 ? 'borra' : 'borran'} del árbol.`)) await album('quitar', a.i, '', fs, `${plural(fs.length, 'foto quitada', 'fotos quitadas')} del álbum.`); }
+  if (x === 3) { const n = await pideNombre('Cambiar el nombre', a.n, 'Guardar'); if (n) await album('nombre', a.i, n, [], 'Nombre guardado.'); }
+  if (x === 4 && confirm(`¿Eliminar el álbum «${a.n}»? Sus ${plural(a.f.length, 'foto', 'fotos')} no se ${a.f.length === 1 ? 'borra' : 'borran'} del árbol.`)) { const u = aca; if (await album('borrar', a.i, '', [], 'Álbum eliminado.') && aca === u) { atras(); } }
+}
+
+// ---- estadísticas y línea de tiempo: las calcula la PC, con las mismas cuentas que allá ----
+let pedido4 = null;
+async function pide(que, d, pinta) {  // lo último que se sabía y, si el árbol cambió, lo nuevo sin mover la pantalla
+  const k = que + JSON.stringify(d), yo = aca, c = pedido4; if (c && c.k === k) { pinta(c.r); if (c.D === D) return; } else main.replaceChildren(h('p', {cls: 'vac'}, 'Calculando...'));
+  const de = D; let r; try { r = await api(que, d); } catch (e) { if (aca === yo && !(c && c.k === k)) main.replaceChildren(h('div', {cls: 'vac'}, h('p', {}, e.message), h('button', {cls: 'bt', onclick: () => dibujar()}, 'Probar de nuevo'))); return; }
+  pedido4 = {k, D: de, r}; if (aca !== yo) return; const y = c && c.k === k ? main.scrollTop : pos[yo] || 0; pinta(r); main.scrollTop = y;
+}
+function vNumeros() {
+  marco('Estadísticas', true);
+  const cuadro4 = (t, n, x) => h('div', {cls: 'nu'}, h('span', {}, t), h('b', {}, String(n)), x && h('small', {}, x));
+  const barras = (t, xs, op = {}) => { const mx = op.pc ? 100 : Math.max(1, ...xs.map(x => x[1])); return h('section', {}, h('h2', {}, t), xs.length ? xs.map(([a, n]) => { const p = op.per && P.get(a), c = [h('span', {}, op.per ? quien(a) : a), h('i', {}, h('u', {style: `width:${Math.max(1, 100 * n / mx)}%`})), h('em', {}, n + (op.pc ? ' %' : ''))]; return p ? h('button', {cls: 'ba', onclick: () => ir('/persona/' + a)}, c) : h('div', {cls: 'ba'}, c); }) : h('p', {cls: 'gr'}, 'Sin datos.')); };
+  const dato = (t, x, u) => x && h('p', {}, h('span', {cls: 'gr'}, t + ': '), P.has(x[0]) ? h('button', {cls: 'en', onclick: () => ir('/persona/' + x[0])}, quien(x[0])) : '', ` (${x[1]}${u || ''})`);
+  return void pide('numeros', {}, r => main.replaceChildren(h('div', {cls: 'nus'}, cuadro4('Personas', r.vivas + r.muertas, `${r.vivas} vivas · ${r.muertas} fallecidas · ${r.h} hombres · ${r.m} mujeres`), cuadro4('Generaciones', r.gen), cuadro4('Parejas', r.par), cuadro4('Fotos', r.fotos, r.sin ? `${r.sin} sin clasificar` : 'Todas clasificadas'), cuadro4('Recuerdos', r.rec, plural(r.lib, 'libro', 'libros')), cuadro4('Videos', r.vid, plural(r.alb, 'álbum', 'álbumes'))),
+    h('div', {cls: 'bas'}, barras('Nacimientos por década', r.dec), barras('Apellidos más frecuentes', r.ape), barras('Personas con más fotos', r.top, {per: 1}), barras('Lugares de nacimiento más frecuentes', r.lug), barras('Datos completos', r.comp, {pc: 1}),
+      h('section', {cls: 'cur'}, h('h2', {}, 'Curiosidades'), r.prom != null && h('p', {}, h('span', {cls: 'gr'}, 'Edad promedio al fallecer: '), plural(r.prom, 'año', 'años')), dato('Vivió más años', r.mayor, ' años'), dato('Nacimiento más antiguo', r.prim), dato('Nacimiento más reciente', r.ult), !r.prim && h('p', {cls: 'gr'}, 'Sin datos.')))));
+}
+const HECHO = {birth: ['✦', '#2f7d32'], sib: ['•'], union: ['♥', '#b03a2e'], wed: ['♥', '#b03a2e'], end: ['♡'], kid: ['✿', '#2563a8'], grand: ['❀', '#5b7fa8'], friend: ['●', '#8a6d3b'], death2: ['✝'], death: ['✝']};  // los de la PC
+function vLinea(id) {
+  const p = P.get(id); if (!p) return falta(); marcaLado(id); marco('Línea de tiempo', true);
+  const fa = new Map(); for (const f of D.fotos) if (libre(f) && f.r !== 1 && f.z && (f.q || []).some(q => q[0] === id)) { const a = Math.floor(f.z / 10000); if (!a) continue; if (!fa.has(a)) fa.set(a, []); fa.get(a).push(f); }
+  for (const l of fa.values()) l.sort(porFecha);
+  const cab = () => h('button', {cls: 'per', onclick: () => ir('/persona/' + id)}, av(p), h('div', {}, h('b', {}, p.n), h('div', {cls: 'gr'}, p.y)));
+  return void pide('linea', {i: id}, r => {
+    const años = [...new Set([...r.e.map(x => x[0]), ...fa.keys()])].sort((a, b) => a - b);
+    main.replaceChildren(cab(), años.length ? h('div', {cls: 'ldt'}, años.map(a => { const ed = a - r.na, fs = fa.get(a) || [], l = fs.map(f => ({f: f.i})), cab_ = 7; return h('div', {cls: 'an4'}, h('div', {cls: 'ao'}, h('b', {}, String(a)), r.na && ed >= 0 && (!r.mu || a <= r.mu) ? h('small', {}, plural(ed, 'año', 'años')) : ''), h('div', {cls: 'he'},
+      r.e.filter(x => x[0] === a).map(([, f, k, t, w]) => { const [s, c] = HECHO[k] || ['•'], x = [h('i', {style: c && `color:${c}`, 'aria-hidden': 'true'}, s + '\uFE0E'), h('span', {}, t, f && h('small', {}, ' ' + f))]; return P.has(w) ? h('button', {onclick: () => ir('/persona/' + w)}, x) : h('div', {}, x); }),
+      fs.length ? h('div', {cls: 'fo4'}, (fs.length > cab_ + 1 ? fs.slice(0, cab_) : fs).map(f => mini(f, l)), fs.length > cab_ + 1 && h('button', {cls: 'en', onclick: () => abrirVisor(l, cab_)}, `+${fs.length - cab_} fotos`)) : '')); })) : h('p', {cls: 'vac'}, 'No hay fechas cargadas para armar la línea de tiempo de esta persona.'));
+  });
 }
 
 // ---- arranque ----
