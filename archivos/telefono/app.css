@@ -117,6 +117,13 @@ body>.tapa{position:fixed;z-index:26;padding-bottom:calc(var(--aba) + 12px)}
 .rec{flex:1;min-height:0;position:relative;overflow:hidden;margin:10px -14px 0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.rec img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none}
 .ven{position:absolute;border:2px solid #fff8e8;box-shadow:0 0 0 2000px #000a;pointer-events:none}.ven::after{content:"";position:absolute;inset:0;border:1px dashed #fff8e8aa;border-radius:50%}
 .pie{display:flex;gap:10px;padding:0 0 calc(var(--aba) + 16px)}.pie .bt{flex:1}
-#carga{background:#4a2f1b url(/arte/cuero) center/cover;color:#e3c48c;display:grid;place-items:center;text-align:center}#carga::before{content:"";position:absolute;inset:calc(var(--arr) + 12px) 12px calc(var(--aba) + 12px);border:1.5px dashed #c9a56c;border-radius:10px}
-#carga div{width:min(270px,70vw)}#carga img{width:112px;height:112px;border-radius:25px;box-shadow:0 5px 14px #0008}#carga b{display:block;font:400 46px/1.2 C,Georgia,serif;margin:16px 0 20px}
-#carga i{display:block;height:6px;background:#2c1a0d;overflow:hidden}#carga u{display:block;height:100%;width:0;background:#e3c48c;transition:width .45s ease-out}#carga span{display:block;font-size:12.5px;margin-top:10px}
+/* Pantalla de carga: mismas medidas que `arranque` (arbol_telefono), que dibuja la imagen que muestra el iPhone antes */
+#carga{--ct:32px;--cb:14px;background:#4a2f1b url(/arte/cuero) center/cover;color:#e3c48c;text-align:center}@media (max-aspect-ratio:1/2){#carga{--ct:70px;--cb:46px}}
+#carga::before{content:"";position:absolute;inset:var(--ct) 12px var(--cb);--h:repeating-linear-gradient(90deg,#c9a56c 0 8px,#0000 8px 14px);--v:repeating-linear-gradient(180deg,#c9a56c 0 8px,#0000 8px 14px);background:var(--h) 0 0/100% 1px no-repeat,var(--h) 0 100%/100% 1px no-repeat,var(--v) 0 0/1px 100% no-repeat,var(--v) 100% 0/1px 100% no-repeat}
+#carga div{position:absolute;left:50%;top:calc(50% - 119.5px);width:min(270px,70vw);transform:translateX(-50%)}#carga em{display:block;width:112px;height:112px;margin:0 auto;border-radius:25px;box-shadow:0 5px 14px #0008;background:url(/arte/icono) center/cover}
+#carga b{display:block;height:71px;font:400 46px/71px C,Georgia,serif;margin:8px -40px 12px}#carga i{display:block;height:6px;background:#2c1a0d;overflow:hidden}#carga u{display:block;height:100%;width:0;background:#e3c48c;transition:width .45s ease-out}
+#carga span{display:block;font-size:12.5px;line-height:20px;margin:10px -40px 0;animation:ap .3s .25s both}
+/* Visor de fotos recién subidas: los datos se escriben ahí mismo */
+#ver:not([hidden])~#aviso{bottom:auto;top:calc(var(--arr) + 60px)}
+.da .cam>span{color:#c9b796}.da .cam input[type=text],.da .cam textarea,.da .cam select{background:#2b2118;border-color:#6d5b45;color:#f3e6cc}.da .cam ::placeholder{color:#a08c70}.da .cam textarea:focus-visible{outline-color:#e0a060}
+.da .est{font-size:12.5px;color:#c9b796;min-height:20px;margin:6px 0}#ver.tec .da{height:calc(100% - 210px)!important}#ver.tec .asa,#ver.tec .b{display:none}#ver.tec .li{padding-top:var(--arr)}

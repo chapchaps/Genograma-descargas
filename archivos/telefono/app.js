@@ -350,10 +350,10 @@ function dedos(el, v, op) {
 // ---- visor de fotos: una tira con la anterior, la actual y la siguiente, que sigue al dedo ----
 let V = null;
 const SEP = 18;
-function abrirVisor(lista, i, libro) {
+function abrirVisor(lista, i, libro, nuevas) {
   const f = lista[i] && lista[i].f; lista = lista.filter(x => F.has(x.f)); i = lista[i]?.f === f ? i : lista.findIndex(x => x.f === f);
   if (i < 0) return;
-  history.pushState({n: paso, visor: 1}, '', aca); ver.hidden = false; ver.className = ''; V = armaVisor(lista, i, !!libro);
+  history.pushState({n: paso, visor: 1}, '', aca); ver.hidden = false; ver.className = ''; V = armaVisor(lista, i, !!libro, nuevas && new Map());
   if (!quieto()) ver.animate([{opacity: 0}, {opacity: 1}], {duration: 180, easing: 'ease-out'});
 }
 function cerrarVisor() {
@@ -445,9 +445,24 @@ function pintaHoja(cv, p, hoja, abajo, papel) {  // hoja y abajo = cuadros; la h
 function papelDe(im) {
   try { const c = h('canvas', {width: 1, height: 1}), g = c.getContext('2d'); g.drawImage(im, 0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return `rgb(${[250, 243, 228].map((v, k) => Math.round(.45 * d[k] + .55 * v)).join()})`; } catch (e) { return '#eadfc6'; }
 }
-function armaVisor(lista, i, libro) {
+// Ficha de una foto recién subida, dentro del visor. Se guarda sola al pasar de foto, al cerrar o con el botón
+function fichaNueva(f) {
+  const el = h('div'), est = h('p', {cls: 'est', role: 'status'}), b = h('button', {cls: 'bt', onclick: () => o.guarda(true)}, 'Guardar datos'); let c = null, cs = [], cola = Promise.resolve(true), tm = 0;
+  const toc = () => c ? cs.filter(([k, x]) => x.val() !== c[k]) : [], ve = t => { b.disabled = !toc().length; est.textContent = t ?? (b.disabled ? '' : 'Hay datos sin guardar: se guardan al pasar de foto o al cerrar.'); };
+  const arma = async () => {
+    el.replaceChildren(h('p', {cls: 'gr'}, 'Cargando datos...')); let r; try { r = await api('ficha', {t: 'f', i: f}); } catch (e) { return el.replaceChildren(h('p', {cls: 'gr'}, e.message), h('button', {cls: 'bt', onclick: arma}, 'Probar de nuevo')); }
+    c = r.c; cs = camposDe('f', r); cs.forEach(([, x]) => x.i.addEventListener('input', () => ve())); el.replaceChildren(h('h2', {}, 'Datos'), ...cs.map(x => x[1].el), b, est); ve();
+  };
+  const o = {el, toc, guarda: avisa => cola = cola.then(async () => {
+    const t = toc(); if (!t.length || !F.has(f)) return true; const antes = Object.fromEntries(t.map(([k]) => [k, c[k]])), ahora = Object.fromEntries(t.map(([k, x]) => [k, x.val()]));
+    try { const r = await manda({t: 'f', i: f, antes, ahora}); if (!r) return false; Object.assign(c, ahora); ve('Guardado.'); clearTimeout(tm); tm = setTimeout(ve, 2500); await traer(); aviso('Datos guardados.', 'Deshacer', async () => { if (await deshacer(r.op)) arma(); }); return true; }
+    catch (e) { ve('No se guardó: ' + e.message); if (avisa) aviso(e.message); return false; }
+  })};
+  arma(); return o;
+}
+function armaVisor(lista, i, libro, nuevas) {
   const pista = h('div', {cls: 'pista'}), hd = h('div', {cls: 'hd', hidden: true}, 'Cargando en tamaño real...'), cv = h('canvas', {cls: 'pag', hidden: true}), bts = h('div', {cls: 'vuel'}), li = h('div', {cls: 'li'}, pista, cv, hd, bts), da = h('div', {cls: 'da'}), cuenta = h('span'), t = {x: 0, y: 0, z: 1};
-  const S = new Map(); let etq = false, ubica = 0, toque = 0, cara = 'p', tags = false, x = 0, desde = 0, hoja = null, gira = false, vivo = true;
+  const cab = h('div'), S = new Map(); let cerrada = false, etq = false, ubica = 0, toque = 0, cara = 'p', tags = false, x = 0, desde = 0, hoja = null, gira = false, vivo = true;
   const W = () => li.clientWidth + SEP, act = () => S.get(i);
   const corre = (a, ms) => { x = a; pista.style.transition = ms && !quieto() ? `transform ${ms}ms cubic-bezier(.22,.8,.3,1)` : 'none'; pista.style.transform = `translate3d(${a}px,0,0)`; };
   const llena = () => {  // deja armadas solo la actual y las de al lado
@@ -456,7 +471,7 @@ function armaVisor(lista, i, libro) {
     const o = act(); o.cargando = si => { hd.hidden = !si; }; hd.hidden = true; Object.assign(t, o.t); o.t = t; o.pone();
   };
   const suelta = o => { o.t = {x: 0, y: 0, z: 1}; o.nombres(false); };
-  const paso = d => { if (!lista[i + d]) return false; suelta(act()); i += d; cara = 'p'; const o = act(); if (o && o.cara !== 'p') { o.el.remove(); S.delete(i); } Object.assign(t, {x: 0, y: 0, z: 1}); llena(); datos(); return true; };
+  const paso = d => { if (!lista[i + d]) return false; if (nuevas) { document.activeElement?.blur(); nuevas.get(lista[i].f)?.guarda(); } suelta(act()); i += d; cara = 'p'; const o = act(); if (o && o.cara !== 'p') { o.el.remove(); S.delete(i); } Object.assign(t, {x: 0, y: 0, z: 1}); llena(); datos(); return true; };
   // Hoja del libro: sigue al dedo y termina de pasar sola. d = 1 adelante, -1 atrás (la anterior vuelve desde el otro lado)
   const abre = d => { const o = act(), v = S.get(i + d); if (!libro || quieto() || !o || !v || !o.caja() || !v.caja()) return false; const pg = d > 0 ? o : v; hoja = {d, pg, ab: d > 0 ? v : o, q: 0, papel: papelDe(pg.img()), an: 0}; cv.hidden = false; pista.style.visibility = 'hidden'; pasa(0); return true; };
   const pasa = q => { hoja.q = q; pintaHoja(cv, hoja.d > 0 ? q : 1 - q, hoja.pg, hoja.ab, hoja.papel); };
@@ -494,13 +509,16 @@ function armaVisor(lista, i, libro) {
     cuenta.textContent = `${it.t ? it.t + ' · ' : ''}${i + 1} de ${lista.length}`; ant.style.opacity = i ? '' : .3; sig.style.opacity = lista[i + 1] ? '' : .3; act().nombres(tags);
     const sobre = cara === 'e' || cara === 'f', bt = (x, c, g) => h('button', {onclick: () => voltea(c, g), onpointerdown: e => e.stopPropagation()}, x);
     bts.replaceChildren(...[sobre ? f.rf && bt(cara === 'f' ? 'Ver frente' : 'Ver dorso', cara === 'f' ? 'e' : 'f', true) : f.rb && bt(cara === 'b' ? 'Ver frente' : 'Ver dorso', cara === 'b' ? 'p' : 'b', true), f.re && bt(sobre ? 'Ver carta' : 'Ver sobre', sobre ? 'p' : 'e', false)].filter(Boolean));
-    const ps = [f.d && h('p', {}, h('b', {}, f.d)), (f.f || f.l) && h('p', {cls: 'gr'}, [f.f, f.l].filter(Boolean).join(' · ')),
+    const ps = [!nuevas && f.d && h('p', {}, h('b', {}, f.d)), !nuevas && (f.f || f.l) && h('p', {cls: 'gr'}, [f.f, f.l].filter(Boolean).join(' · ')),
       etq && cara === 'p' ? [h('p', {cls: 'gr'}, 'Tocá en la foto a cada persona y elegí quién es.'), q.map(x => filaE(f, x)), accion('mas', 'Agregar sin ubicar', () => etiqueta(f, null)), accion('tag', 'Terminar de etiquetar', () => ponEtq(false), {'aria-pressed': 'true'})] : q.length && gente(q.map(p => p[0])),
       !etq && puedeF() && cara === 'p' && accion('tag', 'Etiquetar personas', () => ponEtq(true)), !etq && q.some(p => p[1] != null) && cara === 'p' && accion('ojo', tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto', () => { tags = !tags; datos(); }, {'aria-pressed': String(tags)}),
       !etq && puedeF() && cara === 'p' && accion('per2', 'Usar como foto de perfil', () => fotoPerfil(f)),
       !etq && otras.map(y => accion('cap', y.d ? 'Otra versión: ' + y.d : 'Otra versión', () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); })),
-      texto('Transcripción', f.t).map(claro), texto('Contexto histórico', f.c).map(claro)].flat(9).filter(Boolean);
+      !nuevas && texto('Transcripción', f.t).map(claro), !nuevas && texto('Contexto histórico', f.c).map(claro)].flat(9).filter(Boolean);
     const y0 = da.scrollTop, misma = da.dataset.f === String(f.i); da.dataset.f = f.i;
+    if (nuevas) {  // la ficha no se vuelve a armar: se está escribiendo en ella
+      if (!nuevas.has(f.i)) nuevas.set(f.i, fichaNueva(f.i)); const fi = nuevas.get(f.i).el; fi.hidden = etq; cab.replaceChildren(...ps); if (fi.parentNode !== da) da.replaceChildren(cab, fi); if (!misma) da.scrollTop = 0; return;
+    }
     da.replaceChildren(...(ps.length ? ps : [h('p', {cls: 'gr'}, 'Esta foto no tiene datos cargados.')]), ...(puede() && !etq ? [accion('edi', 'Editar datos', () => edDatos('f', f.i))] : [])); da.scrollTop = misma ? y0 : 0;
   };
   const rehace = () => { const o = act(); o.el.remove(); S.delete(i); Object.assign(t, {x: 0, y: 0, z: 1}); llena(); datos(); };
@@ -512,9 +530,14 @@ function armaVisor(lista, i, libro) {
     suelta: (dx, dy, vx) => { if (gira) return true; if (hoja) { const si = hoja.q > .35 || (Math.abs(vx) > .3 && vx * hoja.d < 0 && hoja.q > .03); sigue(si, si ? 420 * (1 - hoja.q) + 120 : 240); return true; }
       if (!x) return t.z <= 1.01; const d = x < 0 ? 1 : -1; if (Math.abs(x) > W() * .35 || (Math.abs(vx) > .3 && vx * d < 0 && Math.abs(x) > 12)) ir1(d, 260); else corre(0, 220); return true; },
     toque: (a, b) => { clearTimeout(toque); if (etq) toque = setTimeout(() => vivo && marca(a, b), 310); }, doble: (a, b, zoom) => { clearTimeout(toque); zoom(a, b, t.z > 1.01 ? 1 : 2.5); }});
-  ver.replaceChildren(h('div', {cls: 'b'}, h('button', {onclick: () => { cerrarVisor(); history.back(); }}, '✕ Cerrar'), cuenta, ant, sig), li, asa, da); const finP = panel(asa, da, li, 'panel_foto', .32); llena(); datos();
+  const todas = async () => { let si = true; for (const x of nuevas.values()) si = await x.guarda(true) && si; return si; };
+  const cierra = async e => { if (nuevas && !(e.currentTarget.disabled = true, document.activeElement?.blur(), await todas().finally(() => { cierraB().disabled = false; })) && !confirm('Hay datos que no se pudieron guardar. ¿Cerrar igual y perderlos?')) return; if (!vivo) return; cerrada = true; cerrarVisor(); history.back(); }, cierraB = () => ver.querySelector('.b button');
+  // Con el teclado abierto: lo que queda a la vista, con la foto chica arriba y el campo siempre visible
+  const vv = nuevas && window.visualViewport, mide = () => { const tec = innerHeight - vv.height > 120 && da.contains(document.activeElement); ver.style.height = tec ? px(vv.height) : ''; ver.style.top = tec ? px(vv.offsetTop) : ''; ver.classList.toggle('tec', tec); if (tec) { const a = document.activeElement.getBoundingClientRect(), d = da.getBoundingClientRect(); if (a.top < d.top + 30 || a.top + 60 > d.bottom) da.scrollTop += a.top - d.top - 40; } };
+  if (vv) { vv.addEventListener('resize', mide); vv.addEventListener('scroll', mide); da.addEventListener('focusin', () => setTimeout(() => vivo && mide(), 60)); }
+  ver.replaceChildren(h('div', {cls: 'b'}, h('button', {onclick: cierra}, '✕ Cerrar'), cuenta, ant, sig), li, asa, da); const finP = nuevas ? panel(asa, da, li, 'panel_nuevas', .6) : panel(asa, da, li, 'panel_foto', .32); llena(); datos();
   const ro = new ResizeObserver(() => { for (const [k, o] of S) { o.el.style.left = px((k - i) * W()); o.pone(); } if (hoja) pasa(hoja.q); }); ro.observe(li);
-  return {datos, fin: () => { vivo = false; clearTimeout(toque); ro.disconnect(); finP(); }};
+  return {datos, fin: () => { vivo = false; if (nuevas && !cerrada) (async () => { while (!await todas() && confirm('No se pudieron guardar los datos de las fotos nuevas. ¿Probar de nuevo?')); })(); if (vv) { vv.removeEventListener('resize', mide); vv.removeEventListener('scroll', mide); ver.style.height = ver.style.top = ''; } clearTimeout(toque); ro.disconnect(); finP(); }};
 }
 const claro = e => e.className === 'hoja' ? h('p', {}, e.textContent) : e;
 
@@ -744,10 +767,17 @@ function campo(t, v, op = {}) {  // op: largo, lista (sugerencias), duda, ej
   return {el: h('div', {cls: 'cam'}, h('span', {}, h('label', {}, t), d), i, id && h('datalist', {id}, op.lista.map(x => h('option', {value: x})))), i, val: () => i.value.trim(), toco: () => i.value !== ini, duda: () => !!d && d.getAttribute('aria-pressed') === 'true', nombra: () => i.setAttribute('aria-label', t)};
 }
 const ETI = {caption: 'Descripción', title: 'Título', name: 'Nombre', date: 'Fecha', place: 'Lugar', transcription: 'Transcripción', context: 'Contexto histórico'};
+function campoSec(v) {  // sección de un recuerdo
+  const i = h('select', {}, [[0, 'No clasificados'], ...D.secciones.map(s => [s.i, `${s.c} ${s.n}`])].map(([k, t]) => h('option', {value: k, selected: k === v}, t)));
+  return {el: h('div', {cls: 'cam'}, h('span', {}, 'Sección'), i), i, val: () => +i.value, toco: () => +i.value !== v, nombra: () => i.setAttribute('aria-label', 'Sección')};
+}
+function camposDe(t, f) {
+  const cs = Object.keys(f.c).map(k => [k, k === 'section_id' ? campoSec(f.c[k]) : campo(ETI[k], f.c[k], {largo: k === 'transcription' || k === 'context' || k === 'caption' && t !== 'f', lista: k === 'place' && f.lu, ej: k === 'date' ? '25/12/1930, 1930, c. 1920' : null})]);
+  cs.forEach(c => c[1].nombra()); return cs;
+}
 async function edDatos(t, i) {  // foto o recuerdo, libro y video
   let f; try { f = await api('ficha', {t, i}); } catch (e) { return aviso(e.message); }
-  if (E) return; const cs = Object.keys(f.c).map(k => [k, campo(ETI[k], f.c[k], {largo: k === 'transcription' || k === 'context' || k === 'caption' && t !== 'f', lista: k === 'place' && f.lu, ej: k === 'date' ? '25/12/1930, 1930, c. 1920' : null})]);
-  cs.forEach(c => c[1].nombra()); const toc = () => cs.filter(c => c[1].toco());
+  if (E) return; const cs = camposDe(t, f), toc = () => cs.filter(c => c[1].toco());
   editor(t === 'f' ? F.get(i)?.r === 1 ? 'Datos del recuerdo' : 'Datos de la foto' : t === 'l' ? 'Datos del libro' : 'Datos del video', cs.map(c => c[1].el), () => toc().length > 0,
     () => manda({t, i, antes: Object.fromEntries(toc().map(([k]) => [k, f.c[k]])), ahora: Object.fromEntries(toc().map(([k, c]) => [k, c.val()]))}));
 }
@@ -883,7 +913,7 @@ async function subeFotos(fs, clase, sec, quienes) {
   m.remove(); if (corte.signal.aborted) return aviso('No se subió ninguna foto.');
   if (mal.length) alert('No se pudieron subir:\n' + mal.slice(0, 8).join('\n') + (mal.length > 8 ? `\n... y ${mal.length - 8} más` : ''));
   if (!r) return; const c = clase === 'doc' ? ['recuerdo', 'recuerdos'] : ['foto', 'fotos'];
-  await traer(); if (!V) abrirVisor(r.ids.map(f => ({f})), 0);
+  await traer(); if (!V) abrirVisor(r.ids.map(f => ({f, t: r.nuevas ? 'Nuevas' : ''})), 0, false, true);
   aviso([r.nuevas ? `${r.nuevas === 1 ? 'Se subió' : 'Se subieron'} ${plural(r.nuevas, ...c)}.` : '', r.ya ? `${r.ya} ya ${r.ya === 1 ? 'estaba' : 'estaban'} en el árbol.` : '', r.parecidas ? `${r.parecidas} se ${r.parecidas === 1 ? 'parece' : 'parecen'} a otras ya cargadas.` : ''].filter(Boolean).join(' '), (r.nuevas || (quienes || []).length) && 'Deshacer', () => deshacer(r.op));
 }
 // ---- etiquetar y foto de perfil ----
