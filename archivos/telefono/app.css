@@ -111,3 +111,12 @@ header button.mas{display:grid;place-items:center}
 .sub{position:absolute;inset:0;background:var(--papel);z-index:3;display:flex;flex-direction:column;padding:calc(var(--arr) + 12px) 14px 0;animation:ap .16s}.sub .cue{padding:6px 0 calc(var(--aba) + 20px)}.sub .cabl{align-items:center;margin-bottom:8px}
 body>.tapa{position:fixed;z-index:26;padding-bottom:calc(var(--aba) + 12px)}
 .avb{flex:none;border-radius:50%;display:block}.avb:active{opacity:.75}
+.barra{height:8px;border-radius:4px;background:var(--suave);margin:12px 0;overflow:hidden}.barra i{display:block;height:100%;width:0;background:var(--ac);transition:width .25s}
+.da .vin{border-color:#5a4d3c}.da .vin .gr{color:#c9b796}.da .vin .x{color:#e9b67c}.da .vin [aria-pressed=true]{color:#f0c98a}#ver.etq .li{box-shadow:inset 0 0 0 2px #e0a060}
+.sub.osc{background:#1d1610;color:#f3e6cc}.osc .gr{color:#c9b796}.osc .cabl button{color:#e9b67c}
+.rec{flex:1;min-height:0;position:relative;overflow:hidden;margin:10px -14px 0;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.rec img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none}
+.ven{position:absolute;border:2px solid #fff8e8;box-shadow:0 0 0 2000px #000a;pointer-events:none}.ven::after{content:"";position:absolute;inset:0;border:1px dashed #fff8e8aa;border-radius:50%}
+.pie{display:flex;gap:10px;padding:0 0 calc(var(--aba) + 16px)}.pie .bt{flex:1}
+#carga{background:#4a2f1b url(/arte/cuero) center/cover;color:#e3c48c;display:grid;place-items:center;text-align:center}#carga::before{content:"";position:absolute;inset:calc(var(--arr) + 12px) 12px calc(var(--aba) + 12px);border:1.5px dashed #c9a56c;border-radius:10px}
+#carga div{width:min(270px,70vw)}#carga img{width:112px;height:112px;border-radius:25px;box-shadow:0 5px 14px #0008}#carga b{display:block;font:400 46px/1.2 C,Georgia,serif;margin:16px 0 20px}
+#carga i{display:block;height:6px;background:#2c1a0d;overflow:hidden}#carga u{display:block;height:100%;width:0;background:#e3c48c;transition:width .45s ease-out}#carga span{display:block;font-size:12.5px;margin-top:10px}

@@ -23,6 +23,7 @@ const DIB = {
   arb: 'M9 3h6v5H9zM2.500 16h6v5h-6zM15.500 16h6v5h-6zM12 8v4M5.500 16v-4h13v4',
   fot: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01', rec: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h8',
   vid: 'M3 5h18v14H3zM10 9l5 3-5 3z', map: 'M12 21s7-6.500 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12M12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5',
+  tag: 'M3 12V4h8l10 10-8 8zM7.500 8h.01', sub: 'M12 16V4M7 9l5-5 5 5M4 20h16', per2: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
   edi: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', ojo: 'M2.500 12s3.500-6 9.500-6 9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6M12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', cap: 'M8 8h12v12H8zM16 8V4H4v12h4',
   mas: 'M12 5v14M5 12h14', men: 'M5 12h14', tod: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'};
 function ic(n) {
@@ -63,21 +64,32 @@ let E = null, callado = false, avT, sinRed = false;
 const hayRed = () => { if (sinRed) { sinRed = false; aviso(''); } };  // no borrar otros avisos
 function aviso(t, bot, fn) { const a = $('#aviso'); a.replaceChildren(...[t, bot && h('button', {onclick: () => { aviso(''); fn(); }}, bot)].filter(Boolean)); a.hidden = !t; clearTimeout(avT); if (t) avT = setTimeout(() => { a.hidden = true; }, 5000); }
 
+// Pantalla de carga, como la de la PC: se va cuando ya hay algo para mostrar
+const t0 = performance.now();
+function carga(f, t) { const c = $('#carga'); if (!c) return; c.querySelector('u').style.width = f * 100 + '%'; if (t) c.querySelector('span').textContent = t; }
+function fuera() {
+  const c = $('#carga'); if (!c || c.dataset.va) return; c.dataset.va = 1; carga(1);
+  setTimeout(() => { if (quieto()) return c.remove(); c.animate([{opacity: 1}, {opacity: 0}], {duration: 320, easing: 'ease-in-out', fill: 'forwards'}); setTimeout(() => c.remove(), 320); }, Math.max(180, 800 - (performance.now() - t0)));  // que no sea un parpadeo
+}
+
 // ---- datos ----
 async function traer(primera) {
+  try { return await traer_(primera); } finally { if (primera) fuera(); }
+}
+async function traer_(primera) {
   let r;
   try { r = await fetch('/api/datos', {headers: etag ? {'If-None-Match': etag} : {}, cache: 'no-store'}); }
   catch (e) { return sinPC('No se pudo llegar a la PC.'); }
   if (r.status === 401) { D = null; etag = ''; fueraEditor(); cerrarVisor(); return entrar(); }
   if (r.status === 304) return hayRed();
   if (!r.ok) { const j = await r.json().catch(() => ({})); return sinPC(j.error || 'La PC no contestó.'); }
-  const nuevo = await r.json();
+  carga(.6, 'Leyendo personas, fotos y recuerdos...'); const nuevo = await r.json();
   etag = r.headers.get('ETag') || '';
   D = nuevo; P = new Map(D.personas.map(p => [p.i, p])); F = new Map(D.fotos.map(f => [f.i, f]));
   for (const p of D.personas) p.k = norm(`${p.n} ${p.ap || ''}`);
   for (const f of D.fotos) f.k = norm([f.d, f.f, f.l, f.t, f.c, ...(f.q || []).map(q => P.get(q[0])?.n)].join(' '));
-  hayRed();
-  dibujar(!primera);
+  hayRed(); carga(.9, 'Preparando las pantallas...');
+  dibujar(!primera); V && V.datos();
 }
 function sinPC(t) {
   sinRed = true; if (D) return aviso(t + ' Se muestra lo último que se cargó.');
@@ -209,7 +221,7 @@ function vPersona(id) {
   const perfil = () => { const l = fs.some(f => f.i === p.af) ? fs : [F.get(p.af)]; abrirVisor(l.map(f => ({f: f.i})), l.findIndex(f => f.i === p.af)); };  // la foto entera, con las demás al lado
   main.replaceChildren(...[h('div', {cls: 'cab'}, F.has(p.af) ? h('button', {cls: 'avb', 'aria-label': 'Ver la foto de perfil', onclick: perfil}, av(p, 1)) : av(p, 1), h('div', {}, h('h3', {}, p.n), p.ap && h('div', {}, p.ap), h('div', {cls: 'gr'}, p.y))),
     pares([['Nacimiento', dato(p.nf, p.nl)], ['Fallecimiento', dato(p.mf, p.ml) || (p.m ? 'Sin datos' : '')], ['Edad', p.ed]]),
-    puede() && h('button', {cls: 'acc an', onclick: () => pariente(p)}, ic('mas'), 'Agregar pariente'),
+    puede() && h('button', {cls: 'acc an', onclick: () => pariente(p)}, ic('mas'), 'Agregar pariente'), puedeF() && h('button', {cls: 'acc', onclick: () => eligeFotos('photo', 0, [id])}, ic('sub'), 'Subir fotos suyas'),
     grupo('Padres', [p.pa, p.ma].map(i => caja(i))), grupo((p.pj || []).length > 1 ? 'Parejas' : 'Pareja', (p.pj || []).map(x => caja(x[0], x[1]))),
     grupo('Hijos', (p.hi || []).map(i => caja(i))), grupo('Hermanos', (p.hm || []).map(i => caja(i))), grupo('Amigos', (p.am || []).map(x => caja(x[0], x[1]))),
     texto('Biografía', p.bi), texto('Notas', p.no),
@@ -226,7 +238,7 @@ function buscador(k, hint, pinta) {
 }
 const filtra = (fs, q) => { const ws = norm(q).split(/\s+/).filter(Boolean); return fs.filter(f => ws.every(w => f.k.includes(w))); };
 function vFotos() {
-  marco('Fotos', false);
+  marco('Fotos', false, puedeF() && h('button', {cls: 'mas', 'aria-label': 'Subir fotos', onclick: () => eligeFotos('photo')}, ic('sub')));
   const g = h('div'), enAl = new Set(D.albumes.flatMap(a => a.f));
   const pinta = () => {
     let fs = D.fotos.filter(f => libre(f) && f.r !== 1);
@@ -251,7 +263,7 @@ function vAlbum(id) {
 const gLibros = ls => h('div', {cls: 'gal an'}, ls.map(b => h('button', {cls: 'ft', onclick: () => ir('/libro/' + b.i)}, h('img', {src: img('c', b.i, 's', b.v), loading: 'lazy', alt: ''}), h('span', {}, `📖 ${b.n}`))));
 const gVideos = vs => h('div', {cls: 'gal an'}, vs.map(v => h('button', {cls: 'ft', onclick: () => ir('/video/' + v.i)}, h('img', {src: img('v', v.i, 's', v.v), loading: 'lazy', alt: ''}), h('span', {}, `▶ ${v.n}`))));
 function vRecuerdos() {
-  marco('Documentos y recuerdos', false);
+  marco('Documentos y recuerdos', false, puedeF() && h('button', {cls: 'mas', 'aria-label': 'Subir recuerdos', onclick: () => eligeFotos('doc', +est.rs || 0)}, ic('sub')));  // a la sección que se está viendo
   const g = h('div'), filas = h('div');
   const pinta = () => {
     const s = est.rs, sec = x => s === 'todo' || (s === 'no' ? !x.s : x.s === s);
@@ -358,7 +370,8 @@ function cuadro(f, cara, li) {
     t.x = lim(t.x, x0, w, W); t.y = lim(t.y, y0, a, H); o.real = im.naturalWidth / (w * (devicePixelRatio || 1));
     im.style.width = px(w * zs); im.style.height = px(a * zs); im.style.transform = `translate(${x0 * t.z + t.x}px,${y0 * t.z + t.y}px) scale(${t.z / zs})`;
     for (const [m, x, y] of o.marcas) { m.style.left = px((x0 + x * w) * t.z + t.x); m.style.top = px((y0 + y * a) * t.z + t.y); }
-    if (t.z !== zs) { clearTimeout(tz); tz = setTimeout(() => { zs = t.z; o.pone(); }, 140); }  // al soltar, a su tamaño de verdad: así se ve nítida
+    const zj = Math.min(t.z, Math.max(1, o.real));  // pasado el tamaño real no se gana nitidez y sí se gasta memoria
+    if (Math.abs(zj - zs) > .001) { clearTimeout(tz); tz = setTimeout(() => { zs = Math.min(t.z, Math.max(1, o.real)); o.pone(); }, 140); }  // al soltar, a su tamaño de verdad: así se ve nítida
     if (t.z > 1.15) o.carga(2);
   };
   const entra = (g, n) => { if (n < o.niv || o.listo > n) return; im ? im.replaceWith(g) : o.el.prepend(g); im = g; o.listo = n; o.pone(); o.vino(); o.cargando && o.cargando(false); };
@@ -370,7 +383,7 @@ function cuadro(f, cara, li) {
   o.llego = new Promise(ok => { o.vino = ok; }); o.img = () => im;
   o.caja = () => { const W = li.clientWidth, H = li.clientHeight; if (!im || !im.naturalWidth) return null; const k = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, a = im.naturalHeight * k; return {x: (W - w) / 2, y: (H - a) / 2, w, h: a}; };
   o.listo = -1; o.carga(0); pide = 0; o.nitida = () => { if (pide < 1) o.carga(1); };
-  o.nombres = si => { o.marcas.forEach(m => m[0].remove()); o.marcas = []; if (si && cara === 'p') for (const [p, x, y] of f.q || []) if (x != null && y != null && P.has(p)) { const m = h('i', {}, P.get(p).n); o.marcas.push([m, x, y]); o.el.append(m); } o.pone(); };
+  o.nombres = si => { o.marcas.forEach(m => m[0].remove()); o.marcas = []; if (si && cara === 'p') for (const [p, x, y] of F.get(f.i)?.q || []) if (x != null && y != null && P.has(p)) { const m = h('i', {}, P.get(p).n); o.marcas.push([m, x, y]); o.el.append(m); } o.pone(); };
   return o;
 }
 // Panel que se sube y se baja con el dedo desde el asa: oculto, a media altura, en toda la pantalla o donde se lo deje
@@ -434,7 +447,7 @@ function papelDe(im) {
 }
 function armaVisor(lista, i, libro) {
   const pista = h('div', {cls: 'pista'}), hd = h('div', {cls: 'hd', hidden: true}, 'Cargando en tamaño real...'), cv = h('canvas', {cls: 'pag', hidden: true}), bts = h('div', {cls: 'vuel'}), li = h('div', {cls: 'li'}, pista, cv, hd, bts), da = h('div', {cls: 'da'}), cuenta = h('span'), t = {x: 0, y: 0, z: 1};
-  const S = new Map(); let cara = 'p', tags = false, x = 0, desde = 0, hoja = null, gira = false, vivo = true;
+  const S = new Map(); let etq = false, ubica = 0, toque = 0, cara = 'p', tags = false, x = 0, desde = 0, hoja = null, gira = false, vivo = true;
   const W = () => li.clientWidth + SEP, act = () => S.get(i);
   const corre = (a, ms) => { x = a; pista.style.transition = ms && !quieto() ? `transform ${ms}ms cubic-bezier(.22,.8,.3,1)` : 'none'; pista.style.transform = `translate3d(${a}px,0,0)`; };
   const llena = () => {  // deja armadas solo la actual y las de al lado
@@ -468,30 +481,40 @@ function armaVisor(lista, i, libro) {
       setTimeout(() => { if (!vivo) return; vieja.el.style.visibility = 'hidden'; nueva.el.style.visibility = ''; nueva.el.animate([medio(-a, lb), de], {duration: ms, easing: 'cubic-bezier(.1,.4,.6,1)'}); setTimeout(() => vivo && cambia(), ms); }, ms);
     });
   };
+  const ponEtq = si => { etq = si; ubica = 0; tags = si; ver.classList.toggle('etq', si); datos(); };
+  const filaE = (f, q) => h('div', {cls: 'vin'}, h('button', {onclick: () => { ubica = ubica === q[0] ? 0 : q[0]; datos(); }, 'aria-pressed': String(ubica === q[0])}, h('b', {}, quien(q[0])), h('div', {cls: 'gr'}, ubica === q[0] ? 'Tocá en la foto dónde está' : q[1] == null ? 'Sin ubicar: tocá acá para marcar dónde está' : 'Tocá acá para moverla')),
+    h('button', {cls: 'x', 'aria-label': 'Quitar', onclick: () => { if (confirm(`¿Quitar a ${quien(q[0])} de esta foto?`)) { ubica = 0; hace('etiqueta', {f: f.i, p: q[0], xy: null, quitar: true}, `Se quitó a ${quien(q[0])}.`); } }}, '✕'));
+  const marca = (X, Y) => {  // un toque en modo etiquetar
+    const c = act().caja(), f = F.get(lista[i].f); if (!etq || cara !== 'p' || !c || E) return; const x = ((X - t.x) / t.z - c.x) / c.w, y = ((Y - t.y) / t.z - c.y) / c.h; if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    if (ubica) { const q = ubica; ubica = 0; hace('etiqueta', {f: f.i, p: q, xy: [x, y], quitar: false}, `${quien(q)}: etiqueta guardada.`); } else etiqueta(f, [x, y]);
+  };
   const datos = () => {
+    if (lista.some(x => !F.has(x.f))) { if (!vivo) return; cerrarVisor(); if (!E) { callado = true; history.back(); setTimeout(() => { callado = false; }, 700); } return; }  // se borró o se deshizo la subida
     const f = F.get(lista[i].f), it = lista[i], q = (f.q || []).filter(p => P.has(p[0])), otras = D.fotos.filter(y => y.w === f.i || (f.w && (y.w === f.w || y.i === f.w) && y.i !== f.i));
     cuenta.textContent = `${it.t ? it.t + ' · ' : ''}${i + 1} de ${lista.length}`; ant.style.opacity = i ? '' : .3; sig.style.opacity = lista[i + 1] ? '' : .3; act().nombres(tags);
     const sobre = cara === 'e' || cara === 'f', bt = (x, c, g) => h('button', {onclick: () => voltea(c, g), onpointerdown: e => e.stopPropagation()}, x);
     bts.replaceChildren(...[sobre ? f.rf && bt(cara === 'f' ? 'Ver frente' : 'Ver dorso', cara === 'f' ? 'e' : 'f', true) : f.rb && bt(cara === 'b' ? 'Ver frente' : 'Ver dorso', cara === 'b' ? 'p' : 'b', true), f.re && bt(sobre ? 'Ver carta' : 'Ver sobre', sobre ? 'p' : 'e', false)].filter(Boolean));
     const ps = [f.d && h('p', {}, h('b', {}, f.d)), (f.f || f.l) && h('p', {cls: 'gr'}, [f.f, f.l].filter(Boolean).join(' · ')),
-      q.length && gente(q.map(p => p[0])), q.some(p => p[1] != null) && cara === 'p' && accion('ojo', tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto', () => { tags = !tags; datos(); }, {'aria-pressed': String(tags)}),
-      otras.map(y => accion('cap', y.d ? 'Otra versión: ' + y.d : 'Otra versión', () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); })),
+      etq && cara === 'p' ? [h('p', {cls: 'gr'}, 'Tocá en la foto a cada persona y elegí quién es.'), q.map(x => filaE(f, x)), accion('mas', 'Agregar sin ubicar', () => etiqueta(f, null)), accion('tag', 'Terminar de etiquetar', () => ponEtq(false), {'aria-pressed': 'true'})] : q.length && gente(q.map(p => p[0])),
+      !etq && puedeF() && cara === 'p' && accion('tag', 'Etiquetar personas', () => ponEtq(true)), !etq && q.some(p => p[1] != null) && cara === 'p' && accion('ojo', tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto', () => { tags = !tags; datos(); }, {'aria-pressed': String(tags)}),
+      !etq && puedeF() && cara === 'p' && accion('per2', 'Usar como foto de perfil', () => fotoPerfil(f)),
+      !etq && otras.map(y => accion('cap', y.d ? 'Otra versión: ' + y.d : 'Otra versión', () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); })),
       texto('Transcripción', f.t).map(claro), texto('Contexto histórico', f.c).map(claro)].flat(9).filter(Boolean);
     const y0 = da.scrollTop, misma = da.dataset.f === String(f.i); da.dataset.f = f.i;
-    da.replaceChildren(...(ps.length ? ps : [h('p', {cls: 'gr'}, 'Esta foto no tiene datos cargados.')]), ...(puede() ? [accion('edi', 'Editar datos', () => edDatos('f', f.i))] : [])); da.scrollTop = misma ? y0 : 0;
+    da.replaceChildren(...(ps.length ? ps : [h('p', {cls: 'gr'}, 'Esta foto no tiene datos cargados.')]), ...(puede() && !etq ? [accion('edi', 'Editar datos', () => edDatos('f', f.i))] : [])); da.scrollTop = misma ? y0 : 0;
   };
   const rehace = () => { const o = act(); o.el.remove(); S.delete(i); Object.assign(t, {x: 0, y: 0, z: 1}); llena(); datos(); };
-  dedos(li, t, {min: 1, max: () => Math.min(16, Math.max(4, act().real * 2)), cambio: () => act().pone(),
+  dedos(li, t, {min: 1, max: () => Math.min(40, Math.max(12, act().real * 6)), cambio: () => act().pone(),
     empieza: () => { if (gira) return; ya(); const m = new DOMMatrix(getComputedStyle(pista).transform).m41; desde = t.z > 1.01 ? 0 : m; if (m || x) corre(desde); },  // agarrar la tira en pleno movimiento
     dos: () => { if (hoja) listo(false); corre(0, 150); }, arrastra: dx => { if (gira) return true; if (t.z > 1.01) return false;
       if (libro && !x) { const d = dx < 0 ? 1 : -1; if (hoja && hoja.d !== d) listo(false); if (hoja || (lista[i + d] && abre(d))) { pasa(Math.min(.98, Math.abs(dx) / (W() * .95))); return true; } }
       let a = desde + dx; if (!lista[i + (a < 0 ? 1 : -1)]) a *= .32; corre(a); return true; },
     suelta: (dx, dy, vx) => { if (gira) return true; if (hoja) { const si = hoja.q > .35 || (Math.abs(vx) > .3 && vx * hoja.d < 0 && hoja.q > .03); sigue(si, si ? 420 * (1 - hoja.q) + 120 : 240); return true; }
       if (!x) return t.z <= 1.01; const d = x < 0 ? 1 : -1; if (Math.abs(x) > W() * .35 || (Math.abs(vx) > .3 && vx * d < 0 && Math.abs(x) > 12)) ir1(d, 260); else corre(0, 220); return true; },
-    doble: (a, b, zoom) => zoom(a, b, t.z > 1.01 ? 1 : 2.5)});
+    toque: (a, b) => { clearTimeout(toque); if (etq) toque = setTimeout(() => vivo && marca(a, b), 310); }, doble: (a, b, zoom) => { clearTimeout(toque); zoom(a, b, t.z > 1.01 ? 1 : 2.5); }});
   ver.replaceChildren(h('div', {cls: 'b'}, h('button', {onclick: () => { cerrarVisor(); history.back(); }}, '✕ Cerrar'), cuenta, ant, sig), li, asa, da); const finP = panel(asa, da, li, 'panel_foto', .32); llena(); datos();
   const ro = new ResizeObserver(() => { for (const [k, o] of S) { o.el.style.left = px((k - i) * W()); o.pone(); } if (hoja) pasa(hoja.q); }); ro.observe(li);
-  return {datos, fin: () => { vivo = false; ro.disconnect(); finP(); }};
+  return {datos, fin: () => { vivo = false; clearTimeout(toque); ro.disconnect(); finP(); }};
 }
 const claro = e => e.className === 'hoja' ? h('p', {}, e.textContent) : e;
 
@@ -683,7 +706,7 @@ async function api(que, d) {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(j.error || 'La PC no contestó.'); return j;
 }
 async function deshacer(op) {
-  try { await api('deshacer', {op}); await traer(); V ? V.datos() : ruta()[0] === 'video' && dibujar(); aviso('Cambio deshecho.'); return true; } catch (e) { aviso(e.message); return false; }
+  try { await api('deshacer', {op}); await traer(); !V && ruta()[0] === 'video' && dibujar(); aviso('Cambio deshecho.'); return true; } catch (e) { aviso(e.message); return false; }
 }
 let ultimo = ['', ''];  // el mismo cambio, si se reintenta, lleva la misma clave: la PC no lo hace dos veces
 async function manda(d) {  // true si se guardó; null si se arrepintió
@@ -692,7 +715,7 @@ async function manda(d) {  // true si se guardó; null si se arrepintió
   if (r.avisos) { if (!confirm(r.avisos.map(x => '• ' + x).join('\n') + '\n\n¿Guardar igual?')) return null; r = await api('guardar', {...d, op, igual: true}); }
   ultimo = ['', '']; r.op = op; return r;
 }
-const listo = async (r, t) => { await traer(); V ? V.datos() : ruta()[0] === 'video' && dibujar(); aviso(t || 'Guardado.', 'Deshacer', () => deshacer(r.op)); };
+const listo = async (r, t) => { await traer(); !V && ruta()[0] === 'video' && dibujar(); aviso(t || 'Guardado.', 'Deshacer', () => deshacer(r.op)); };
 
 function fueraEditor() { if (!E) return; E.fin(); E = null; $('#ed').hidden = true; $('#ed').replaceChildren(); }
 async function cierraEditor() {  // desde un botón: también saca su paso del historial
@@ -703,7 +726,7 @@ function editor(titulo, cuerpo, cambio, guardar) {  // cambio() = ¿hay algo sin
   const ed = $('#ed'), vv = window.visualViewport, sigue = () => !cambio() || confirm('Hay cambios sin guardar. ¿Descartarlos?');
   const si = h('button', {cls: 'si', onclick: async () => {
     if (!cambio()) return cierraEditor(); si.disabled = true; document.activeElement?.blur();
-    try { const r = await guardar(); if (r) { await cierraEditor(); await listo(r); if (r.va) ir('/persona/' + r.va); } } catch (e) { aviso(e.message); } si.disabled = false;
+    try { const r = await guardar(); if (r) { await cierraEditor(); await listo(r); if (r.fn) await r.fn(); else if (r.va) ir('/persona/' + r.va); } } catch (e) { aviso(e.message); } si.disabled = false;
   }}, 'Guardar');
   const mide = () => { ed.style.height = px(vv.height); ed.style.top = px(vv.offsetTop); };  // con el teclado abierto, lo que queda a la vista
   if (vv) { vv.addEventListener('resize', mide); vv.addEventListener('scroll', mide); }
@@ -737,10 +760,11 @@ function encima(arma) {
 const opciones = (t, ops) => new Promise(ok => {  // menú de abajo
   const ya = x => { m.remove(); ok(x); }, m = h('div', {cls: 'tapa', onclick: e => { if (e.target === m) ya(null); }}, h('div', {cls: 'menu', role: 'menu'}, h('b', {}, t), h('div', {cls: 'lis'}, ops.filter(Boolean).map(([v, x]) => h('button', {onclick: () => ya(v)}, x))), h('button', {onclick: () => ya(null)}, 'Cancelar'))); document.body.append(m);
 });
-const elige = (t, fuera) => encima((s, ya) => {
+const elige = (t, fuera, op = {}) => encima((s, ya) => {
   const q = h('input', {type: 'search', placeholder: 'Buscar por nombre o apodo', 'aria-label': 'Buscar personas', autocomplete: 'off'}), l = h('div', {cls: 'cue'});
   const pinta = () => { const ws = norm(q.value).split(/\s+/).filter(Boolean), ps = D.personas.filter(p => !fuera.has(p.i) && ws.every(w => p.k.includes(w)));
-    l.replaceChildren(...(ps.length ? ps.slice(0, 300).map(p => h('button', {cls: 'per', onclick: () => ya(p.i)}, av(p), h('div', {}, h('b', {}, p.n), h('div', {cls: 'gr'}, [p.ap, p.y].filter(Boolean).join(' · '))))) : [h('p', {cls: 'vac'}, 'No hay nadie con ese nombre.')])); };
+    const fila = p => h('button', {cls: 'per', onclick: () => ya(p.i)}, av(p), h('div', {}, h('b', {}, p.n), h('div', {cls: 'gr'}, [p.ap, p.y].filter(Boolean).join(' · ')))), rec = !ws.length && (op.rec || []).filter(i => P.has(i) && !fuera.has(i)).slice(0, 8).map(i => fila(P.get(i)));
+    l.replaceChildren(...[op.nueva && h('button', {cls: 'acc', onclick: () => ya('nueva')}, ic('mas'), 'Persona nueva'), rec && rec.length ? [h('h2', {}, 'Etiquetadas hace poco'), rec, h('h2', {}, 'Todas')] : [], ps.length ? ps.slice(0, 300).map(fila) : h('p', {cls: 'vac'}, 'No hay nadie con ese nombre.')].flat(9).filter(Boolean)); };
   q.addEventListener('input', pinta); s.append(h('div', {cls: 'cabl'}, h('b', {}, t), h('button', {onclick: () => ya(null)}, 'Cancelar')), q, l); pinta();
 });
 const TIPOS = ['Casamiento', 'Pareja', 'Unión de hecho', 'Otro'];
@@ -796,7 +820,7 @@ async function edPersona(id, pre = {}) {  // pre: lo que ya viene puesto al agre
   editor(id ? quien(id) : 'Nueva persona', [h('h2', {}, 'Identidad'), I.name.el, I.surname.el, I.nickname.el, h('div', {cls: 'cam'}, h('span', {}, 'Sexo'), sx), h('h2', {}, 'Nacimiento'), I.birth_date.el, I.birth_place.el, h('h2', {}, 'Fallecimiento'), h('label', {cls: 'til'}, fa, 'Fallecido (fecha desconocida)'), I.death_date.el, I.death_place.el,
     fam, h('h2', {}, 'Notas y biografía'), I.notes.el, I.bio.el, borrar], () => JSON.stringify(arma()) !== nada, async () => {
     const d = arma(); if (d.v['hi+'] && !'MF'.includes(sx.value || '-')) { const r = await opciones('Para los hijos, ¿esta persona es...?', [['father_id', 'Padre'], ['mother_id', 'Madre']]); if (!r) return null; d.col = r; }
-    const r = await manda(d); if (r && !id && !pre.de) r.va = r.i; return r;
+    const r = await manda(d); if (r && pre.luego) r.fn = () => pre.luego(r.i); else if (r && !id && !pre.de) r.va = r.i; return r;
   });
 }
 async function pariente(p) {  // desde la tarjeta: a quién agregar y si ya está en el árbol o es alguien nuevo
@@ -829,8 +853,79 @@ async function pariente(p) {  // desde la tarjeta: a quién agregar y si ya est�
   if (E) await cierraEditor(); if (r) await listo(r);
 }
 
+// ---- subir fotos: van de a una a una carpeta de paso y al final entran juntas al árbol (un solo «Deshacer») ----
+const puedeF = () => !!(D && D.sube);
+function eligeFotos(clase, sec, quienes) {  // se llama directo desde un toque: si no, el iPhone no abre el selector
+  const i = h('input', {type: 'file', multiple: true, accept: 'image/jpeg,image/png,image/webp', hidden: true});  // así el iPhone convierte las suyas a JPEG
+  i.addEventListener('change', () => { const fs = [...i.files]; i.remove(); if (fs.length) subeFotos(fs, clase, sec, quienes); }); i.addEventListener('cancel', () => i.remove());
+  document.body.append(i); i.click();
+}
+async function subeUna(f, corte) {
+  for (let n = 0; ; n++) {
+    try {
+      const r = await fetch(`/api/subir?n=${encodeURIComponent(f.name)}&t=${f.lastModified || 0}`, {method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: f, signal: corte.signal}), j = await r.json();
+      if (r.ok) return j.k; if (r.status < 500) return {error: j.error}; throw 0;
+    } catch (e) { if (corte.signal.aborted) return null; if (n < 2) { await new Promise(ok => setTimeout(ok, 1500)); continue; } if (!confirm(`No se pudo mandar «${f.name}»: se cortó la conexión con la PC.\n\n¿Probar de nuevo? (Si no, se saltea.)`)) return {error: 'No se pudo mandar.'}; n = 0; }
+  }
+}
+async function subeFotos(fs, clase, sec, quienes) {
+  if (fs.length > 200) { aviso('Se pueden subir hasta 200 por vez.'); return; }
+  const corte = new AbortController(), t = h('b', {}), b = h('i'), m = h('div', {cls: 'tapa'}, h('div', {cls: 'menu', role: 'status'}, t, h('div', {cls: 'barra'}, b), h('p', {cls: 'gr'}, 'No cierres la app ni bloquees el teléfono hasta que termine.'), h('button', {onclick: () => corte.abort()}, 'Cancelar')));
+  document.body.append(m); const lote = [], mal = []; let r = null;
+  for (let n = 0; n < fs.length && !corte.signal.aborted; n++) {
+    t.textContent = `Subiendo ${n + 1} de ${fs.length}...`; b.style.width = 100 * n / fs.length + '%';
+    const k = fs[n].size > 80e6 ? {error: 'Es demasiado grande.'} : await subeUna(fs[n], corte); if (typeof k === 'string') lote.push(k); else if (k) mal.push(`${fs[n].name}: ${k.error}`);
+  }
+  if (!corte.signal.aborted && lote.length) {
+    t.textContent = 'Guardando en el árbol...'; b.style.width = '100%'; const d = {clase, lote, sec: sec || 0, quienes: quienes || [], op: clave()};
+    for (let n = 0; !r; n++) try { r = await api('cargar', d); r.op = d.op; } catch (e) { if (n > 1) { mal.push(e.message); break; } await new Promise(ok => setTimeout(ok, 1500)); }
+  }
+  m.remove(); if (corte.signal.aborted) return aviso('No se subió ninguna foto.');
+  if (mal.length) alert('No se pudieron subir:\n' + mal.slice(0, 8).join('\n') + (mal.length > 8 ? `\n... y ${mal.length - 8} más` : ''));
+  if (!r) return; const c = clase === 'doc' ? ['recuerdo', 'recuerdos'] : ['foto', 'fotos'];
+  await traer(); if (!V) abrirVisor(r.ids.map(f => ({f})), 0);
+  aviso([r.nuevas ? `${r.nuevas === 1 ? 'Se subió' : 'Se subieron'} ${plural(r.nuevas, ...c)}.` : '', r.ya ? `${r.ya} ya ${r.ya === 1 ? 'estaba' : 'estaban'} en el árbol.` : '', r.parecidas ? `${r.parecidas} se ${r.parecidas === 1 ? 'parece' : 'parecen'} a otras ya cargadas.` : ''].filter(Boolean).join(' '), (r.nuevas || (quienes || []).length) && 'Deshacer', () => deshacer(r.op));
+}
+// ---- etiquetar y foto de perfil ----
+async function conHoja(fn) {  // hojas sueltas (elegir persona, recortar) sin una ficha abierta debajo
+  const ed = $('#ed'); ed.replaceChildren(); ed.hidden = false; history.pushState({n: paso, visor: 1}, '', aca);
+  const yo = E = {sub: null, atras: () => { const s = E.sub; s && s(); fueraEditor(); return true; }, fin: () => 0}; let r = null;
+  try { r = await fn(); } finally { if (E === yo) await cierraEditor(); } return r;
+}
+async function hace(que, d, t) {  // un cambio de un toque
+  const op = clave(); for (let n = 0; ; n++) try { await api(que, {...d, op}); break; } catch (e) { if (n || !/llegar|ocupad/.test(e.message)) { aviso(e.message); return false; } }
+  await listo({op}, t); return true;
+}
+const recorta = (f, quien_, ini, centro) => encima((s, ya) => {  // la foto se mueve debajo de un cuadro fijo
+  const im = h('img', {src: img('p', f.i, 'l', f.v), alt: '', draggable: 'false'}), ven = h('div', {cls: 'ven'}), z = h('div', {cls: 'rec'}, im, ven), v = {x: 0, y: 0, z: 1}; let w = 0, a = 0, S = 0, l = 0, t = 0;
+  const pon = () => { if (!w) return; const lim = (p, c, n) => Math.min(c, Math.max(c + S - n * v.z, p)); v.x = lim(v.x, l, w); v.y = lim(v.y, t, a); im.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.z})`; };
+  const arma = () => {
+    const W = z.clientWidth, H = z.clientHeight; if (!W || !im.naturalWidth) return; S = Math.min(W, H) - 36; l = (W - S) / 2; t = (H - S) / 2; Object.assign(ven.style, {left: px(l), top: px(t), width: px(S), height: px(S)});
+    const k = S / Math.min(im.naturalWidth, im.naturalHeight); w = im.naturalWidth * k; a = im.naturalHeight * k; im.style.width = px(w); im.style.height = px(a);
+    if (ini) { v.z = Math.max(1, S / ((ini[2] - ini[0]) * w)); v.x = l - ini[0] * w * v.z; v.y = t - ini[1] * a * v.z; } else { const [cx, cy] = centro || [.5, .5]; v.z = centro ? 1 / .35 : 1 / .6; v.x = l + S / 2 - cx * w * v.z; v.y = t + S / 2 - cy * a * v.z; } pon();
+  };
+  dedos(z, v, {min: 1, max: 20, cambio: pon, doble: (x, y, zo) => zo(x, y, v.z * 1.6)}); im.addEventListener('load', arma);
+  const val = () => { const c = [(l - v.x) / (w * v.z), (t - v.y) / (a * v.z), (l + S - v.x) / (w * v.z), (t + S - v.y) / (a * v.z)]; return c.map(x => Math.max(0, Math.min(1, x))); };
+  s.classList.add('osc'); s.append(h('div', {cls: 'cabl'}, h('b', {}, 'Foto de perfil de ' + quien_), h('button', {onclick: () => ya(null)}, 'Cancelar')), h('p', {cls: 'gr'}, 'Mové la foto con un dedo y agrandala con dos.'), z,
+    h('div', {cls: 'pie'}, h('button', {cls: 'bt s', onclick: () => ya({c: null})}, 'Usar la foto entera'), h('button', {cls: 'bt', onclick: () => w && ya({c: val()})}, 'Usar este recorte')));
+});
+async function fotoPerfil(f) {
+  const q = [...new Set((f.q || []).map(x => x[0]))].filter(i => P.has(i)); let x = q.length ? await opciones('¿Foto de perfil de quién?', [...q.map(i => [i, quien(i) + (P.get(i).af === f.i ? ' (es la actual)' : '')]), [-1, 'Otra persona...']]) : -1; if (!x) return;
+  if (x === -1) x = await conHoja(() => elige('Foto de perfil de...', new Set())); if (!x) return;
+  const p = P.get(x), era = p.af || 0;
+  if (era === f.i) { const o = await opciones(p.n, [[1, 'Ajustar el recorte'], [2, 'Sacarla de foto de perfil']]); if (!o) return; if (o === 2) return hace('perfil', {p: x, f: 0, recorte: null, antes: era}, 'Se sacó la foto de perfil.'); }
+  else if (era && !confirm(`${p.n} ya tiene foto de perfil. ¿Cambiarla por esta?`)) return;
+  const e = (f.q || []).find(y => y[0] === x && y[1] != null), r = await conHoja(() => recorta(f, p.n, era === f.i ? p.ac : null, e && [e[1], e[2]]));
+  if (r) await hace('perfil', {p: x, f: f.i, recorte: r.c, antes: era}, 'Foto de perfil guardada.');
+}
+async function etiqueta(f, xy) {  // elige a alguien y lo marca; «Persona nueva» la crea primero
+  const ya = new Set((f.q || []).filter(x => !xy || x[1] != null).map(x => x[0])), pon = i => hace('etiqueta', {f: f.i, p: i, xy, quitar: false}, `${quien(i)}: etiqueta guardada.`);
+  const x = await conHoja(() => elige(xy ? '¿Quién es?' : '¿Quién aparece?', ya, {rec: D.rec, nueva: true})); if (x === 'nueva') return edPersona(0, {luego: pon}); if (x) await pon(x);
+}
+
 // ---- arranque ----
 if (navigator.standalone) document.documentElement.classList.add('ios');
 document.addEventListener('visibilitychange', () => { if (!document.hidden && D) traer(); });
+requestAnimationFrame(() => carga(.25));
 setInterval(() => { if (!document.hidden && D && !V) traer(); }, 20000);
 traer(true);
