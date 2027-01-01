@@ -110,3 +110,4 @@ header button.mas{display:grid;place-items:center}
 .bt.pel{background:none;border:1px solid #a11d12;color:#a11d12;margin-top:34px}
 .sub{position:absolute;inset:0;background:var(--papel);z-index:3;display:flex;flex-direction:column;padding:calc(var(--arr) + 12px) 14px 0;animation:ap .16s}.sub .cue{padding:6px 0 calc(var(--aba) + 20px)}.sub .cabl{align-items:center;margin-bottom:8px}
 body>.tapa{position:fixed;z-index:26;padding-bottom:calc(var(--aba) + 12px)}
+.avb{flex:none;border-radius:50%;display:block}.avb:active{opacity:.75}

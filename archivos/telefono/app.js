@@ -206,7 +206,8 @@ function vPersona(id) {
   const fs = mias.filter(f => f.r !== 1), ds = mias.filter(f => f.r === 1), en = i => F.get(i)?.q?.some(q => q[0] === id);
   const ls = D.libros.filter(b => b.q.includes(id) || b.h.some(x => en(x[1]))), vs = D.videos.filter(v => v.q.some(q => q[0] === id));
   const dato = (a, b) => [a, b].filter(Boolean).join(' · ');
-  main.replaceChildren(...[h('div', {cls: 'cab'}, av(p, 1), h('div', {}, h('h3', {}, p.n), p.ap && h('div', {}, p.ap), h('div', {cls: 'gr'}, p.y))),
+  const perfil = () => { const l = fs.some(f => f.i === p.af) ? fs : [F.get(p.af)]; abrirVisor(l.map(f => ({f: f.i})), l.findIndex(f => f.i === p.af)); };  // la foto entera, con las demás al lado
+  main.replaceChildren(...[h('div', {cls: 'cab'}, F.has(p.af) ? h('button', {cls: 'avb', 'aria-label': 'Ver la foto de perfil', onclick: perfil}, av(p, 1)) : av(p, 1), h('div', {}, h('h3', {}, p.n), p.ap && h('div', {}, p.ap), h('div', {cls: 'gr'}, p.y))),
     pares([['Nacimiento', dato(p.nf, p.nl)], ['Fallecimiento', dato(p.mf, p.ml) || (p.m ? 'Sin datos' : '')], ['Edad', p.ed]]),
     puede() && h('button', {cls: 'acc an', onclick: () => pariente(p)}, ic('mas'), 'Agregar pariente'),
     grupo('Padres', [p.pa, p.ma].map(i => caja(i))), grupo((p.pj || []).length > 1 ? 'Parejas' : 'Pareja', (p.pj || []).map(x => caja(x[0], x[1]))),
