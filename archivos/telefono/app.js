@@ -1,5 +1,5 @@
 'use strict';
-// Página del modo teléfono. Los datos llegan enteros de la PC (/api/datos) y no se guardan en el teléfono.
+// Página del modo teléfono. Los datos llegan enteros de la PC (/api/datos) y no se guardan en el teléfono. Los cambios se mandan con api().
 // Todo texto del árbol entra con textContent (función h): nunca como HTML.
 const $ = s => document.querySelector(s), main = $('#main'), ver = $('#ver');
 let D = null, P = new Map(), F = new Map(), etag = '', limpiar = null, lmap = null;
@@ -23,6 +23,7 @@ const DIB = {
   arb: 'M9 3h6v5H9zM2.500 16h6v5h-6zM15.500 16h6v5h-6zM12 8v4M5.500 16v-4h13v4',
   fot: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01', rec: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h8',
   vid: 'M3 5h18v14H3zM10 9l5 3-5 3z', map: 'M12 21s7-6.500 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12M12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5',
+  edi: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', ojo: 'M2.500 12s3.500-6 9.500-6 9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6M12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', cap: 'M8 8h12v12H8zM16 8V4H4v12h4',
   mas: 'M12 5v14M5 12h14', men: 'M5 12h14', tod: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'};
 function ic(n) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -49,13 +50,16 @@ function atras() {  // muestra la anterior ya mismo y después acomoda el histor
   volviendo = false;
 }
 addEventListener('popstate', e => {
+  if (callado) { callado = false; return; }
+  document.querySelector('body>.tapa')?.click();  // un menú abierto se cierra
+  if (E) { if (!E.atras()) history.pushState({n: paso, visor: 1}, '', aca); return; }  // «atrás» con una ficha abierta: cierra solo la ficha
   if (pend && --pend) return;
   const d = location.hash || INI; if (V) cerrarVisor();
   if (e.state?.visor) return history.back();  // «adelante» hacia un visor ya cerrado
   paso = e.state?.n || 0; camino.length = paso + 1; camino[paso] = d;
   if (d !== aca) { aca = d; volviendo = true; dibujar(); volviendo = false; }
 });
-let avT, sinRed = false;
+let E = null, callado = false, avT, sinRed = false;
 const hayRed = () => { if (sinRed) { sinRed = false; aviso(''); } };  // no borrar otros avisos
 function aviso(t, bot, fn) { const a = $('#aviso'); a.replaceChildren(...[t, bot && h('button', {onclick: () => { aviso(''); fn(); }}, bot)].filter(Boolean)); a.hidden = !t; clearTimeout(avT); if (t) avT = setTimeout(() => { a.hidden = true; }, 5000); }
 
@@ -64,7 +68,7 @@ async function traer(primera) {
   let r;
   try { r = await fetch('/api/datos', {headers: etag ? {'If-None-Match': etag} : {}, cache: 'no-store'}); }
   catch (e) { return sinPC('No se pudo llegar a la PC.'); }
-  if (r.status === 401) { D = null; etag = ''; cerrarVisor(); return entrar(); }
+  if (r.status === 401) { D = null; etag = ''; fueraEditor(); cerrarVisor(); return entrar(); }
   if (r.status === 304) return hayRed();
   if (!r.ok) { const j = await r.json().catch(() => ({})); return sinPC(j.error || 'La PC no contestó.'); }
   const nuevo = await r.json();
@@ -121,18 +125,20 @@ const ruta = () => aca.replace(/^#\/?/, '').split('/');
 let antes = null;
 function dibujar(igual) {
   if (!D) return;
-  const act = aca, visor = !!V;
+  const act = aca, visor = !!V, r0 = antes !== aca;
   if (antes && !igual) pos[antes] = main.scrollTop;
+  const dib = !igual && r0 && !quieto() && antes?.startsWith('#/arbol') && main.querySelector('canvas');
   if (visor && !igual) cerrarVisor();
   if (igual && main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
   const [r, id] = ruta(), n = +id || 0, de = volviendo && antes && antes.match(/^#\/persona\/(\d+)/);
   if (r === 'arbol' && de) est.irA = +de[1];  // de la tarjeta se vuelve al árbol con esa persona en el centro
   const y = igual ? main.scrollTop : pos[act] || 0;
   if (igual && (r === 'arbol' || r === 'mapa' || r === 'video')) return;  // no mover lo que se está mirando
-  if (limpiar) { limpiar(); limpiar = null; }
+  if (limpiar) { limpiar(!!dib); limpiar = null; }
   main.className = '';
+  if (dib) { const q = h('div', {cls: 'queda'}, dib); $('#medio').append(q); q.animate([{opacity: 1}, {opacity: 0}], {duration: 280, easing: 'ease-in-out', fill: 'forwards'}); setTimeout(() => { q.remove(); dib.width = dib.height = 0; }, 290); }  // el árbol se desvanece sobre lo nuevo
   ({arbol: vArbol, fotos: vFotos, album: vAlbum, recuerdos: vRecuerdos, libro: vLibro, videos: vVideos, video: vVideo, mapa: vMapa, persona: vPersona}[r] || vPersonas)(n);
-  if (!igual && antes && antes !== act && !quieto()) $('#velo').animate([{opacity: .85}, {opacity: 0}], {duration: 190, easing: 'ease-out'});  // el velo, no la pantalla: animar lo que se desplaza parpadea en iPhone
+  if (!igual && !dib && antes && antes !== act && !quieto()) $('#velo').animate([{opacity: .85}, {opacity: 0}], {duration: 190, easing: 'ease-out'});  // el velo, no la pantalla: animar lo que se desplaza parpadea en iPhone
   nav(MADRE[r] || r || 'personas');
   main.scrollTop = y; antes = act;
 }
@@ -165,7 +171,7 @@ const porFecha = (a, b) => (a.z || 99999999) - (b.z || 99999999) || a.i - b.i;
 
 // ---- personas ----
 function vPersonas() {
-  marco(D.nombre, false, h('button', {onclick: menu, 'aria-label': 'Más opciones'}, '•••'));
+  marco(D.nombre, false, puede() && h('button', {cls: 'mas', onclick: () => edPersona(0), 'aria-label': 'Nueva persona'}, ic('mas')), h('button', {onclick: menu, 'aria-label': 'Más opciones'}, '•••'));
   const lista = h('div'), q = h('input', {type: 'search', placeholder: 'Buscar por nombre o apodo', value: est.pq, 'aria-label': 'Buscar personas', autocomplete: 'off'});
   const pinta = () => {
     est.pq = q.value;
@@ -180,13 +186,14 @@ function vPersonas() {
 const vistos = [];
 function menu() {
   cerrarVisor();
-  main.replaceChildren(h('h2', {}, 'Este árbol'), pares([['Personas', D.personas.length], ['Fotos', D.fotos.filter(f => f.r !== 1 && !f.o).length], ['Libros', D.libros.length], ['Videos', D.videos.length], ['Genograma', 'v' + D.version]]),
-    h('p', {cls: 'gr', style: 'margin-top:14px'}, 'Por ahora es solo para mirar. Los cambios se hacen en la PC.'),
+  main.replaceChildren(...[h('h2', {}, 'Este árbol'), pares([['Personas', D.personas.length], ['Fotos', D.fotos.filter(f => f.r !== 1 && !f.o).length], ['Libros', D.libros.length], ['Videos', D.videos.length], ['Genograma', 'v' + D.version]]),
+    puede() && [h('h2', {}, 'Cambios'), h('p', {cls: 'gr'}, D.des ? `Último cambio: ${D.des[1]}` : 'Acá podés deshacer el último cambio hecho desde el teléfono. Los hechos en la PC se deshacen allá.'),
+      D.des && h('button', {cls: 'bt s', onclick: async () => { if (await deshacer(D.des[0])) menu(); }}, 'Deshacer')],
     h('button', {cls: 'bt s', onclick: () => dibujar()}, 'Volver'),
     h('button', {cls: 'bt s', onclick: async () => {
       if (!confirm('¿Desvincular este teléfono? Para volver a entrar vas a necesitar otro código.')) return;
       await fetch('/api/salir', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => 0); location.reload();
-    }}, 'Desvincular este teléfono'));
+    }}, 'Desvincular este teléfono')].flat(9).filter(Boolean));
   main.scrollTop = 0;
 }
 function vPersona(id) {
@@ -194,13 +201,14 @@ function vPersona(id) {
   if (!p) return falta();
   const k = vistos.indexOf(id); if (k >= 0) vistos.splice(k, 1); vistos.unshift(id); vistos.length = Math.min(vistos.length, 20);
   const delArbol = (camino[paso - 1] || '').startsWith('#/arbol');  // «Volver» ya lleva a esta persona en el árbol
-  marco('', true, !delArbol && h('button', {onclick: () => { est.irA = id; est.arbol = 0; ir('/arbol'); }}, 'Ver en el árbol'));
+  marco('', true, !delArbol && h('button', {onclick: () => { est.irA = id; est.arbol = 0; ir('/arbol'); }}, 'Ver en el árbol'), puede() && h('button', {onclick: () => edPersona(id)}, 'Editar'));
   const mias = D.fotos.filter(f => libre(f) && (f.q || []).some(q => q[0] === id)).sort(porFecha);
   const fs = mias.filter(f => f.r !== 1), ds = mias.filter(f => f.r === 1), en = i => F.get(i)?.q?.some(q => q[0] === id);
   const ls = D.libros.filter(b => b.q.includes(id) || b.h.some(x => en(x[1]))), vs = D.videos.filter(v => v.q.some(q => q[0] === id));
   const dato = (a, b) => [a, b].filter(Boolean).join(' · ');
   main.replaceChildren(...[h('div', {cls: 'cab'}, av(p, 1), h('div', {}, h('h3', {}, p.n), p.ap && h('div', {}, p.ap), h('div', {cls: 'gr'}, p.y))),
     pares([['Nacimiento', dato(p.nf, p.nl)], ['Fallecimiento', dato(p.mf, p.ml) || (p.m ? 'Sin datos' : '')], ['Edad', p.ed]]),
+    puede() && h('button', {cls: 'acc an', onclick: () => pariente(p)}, ic('mas'), 'Agregar pariente'),
     grupo('Padres', [p.pa, p.ma].map(i => caja(i))), grupo((p.pj || []).length > 1 ? 'Parejas' : 'Pareja', (p.pj || []).map(x => caja(x[0], x[1]))),
     grupo('Hijos', (p.hi || []).map(i => caja(i))), grupo('Hermanos', (p.hm || []).map(i => caja(i))), grupo('Amigos', (p.am || []).map(x => caja(x[0], x[1]))),
     texto('Biografía', p.bi), texto('Notas', p.no),
@@ -254,10 +262,11 @@ function vRecuerdos() {
   const botones = () => filas.replaceChildren(chips([['todo', 'Todos'], ...D.secciones.map(s => [s.i, `${s.c} ${s.n}`]), ['no', 'No clasificados']], est.rs, v => { est.rs = v; botones(); pinta(); }));
   main.replaceChildren(h('div', {cls: 'fila'}, buscador('fq', 'Buscar por persona, lugar o texto', pinta)), filas, g); botones(); pinta();
 }
-const gente = ids => h('div', {cls: 'ch env'}, [...new Set(ids)].map(i => P.get(i)).filter(Boolean).map(p => h('button', {onclick: () => ir('/persona/' + p.i)}, p.n)));
+const gente = ids => h('div', {cls: 'ch env gen'}, [...new Set(ids)].map(i => P.get(i)).filter(Boolean).map(p => h('button', {onclick: () => ir('/persona/' + p.i)}, av(p), p.n)));  // personas: pastilla con su cara
+const accion = (i, t, fn, at) => h('button', {cls: 'acc', onclick: fn, ...at}, ic(i), t);  // acciones: recuadro con ícono
 function vLibro(id) {
   const b = D.libros.find(x => x.i === id); if (!b) return falta();
-  marco(b.n, true);
+  marco(b.n, true, puede() && h('button', {onclick: () => edDatos('l', id)}, 'Editar'));
   const lista = b.h.map(([t, f]) => ({f, t})), hs = b.h.filter(x => F.has(x[1]));
   main.replaceChildren(...[pares([['Fecha', b.f], ['Lugar', b.l]]), b.q.length ? gente(b.q) : null, lista.length ? h('button', {cls: 'bt', onclick: () => abrirVisor(lista, 0, true)}, 'Leer') : null,
     texto('Descripción', b.d), texto('Transcripción', b.t), texto('Contexto histórico', b.c), h('h2', {}, plural(hs.length, 'hoja', 'hojas')),
@@ -267,7 +276,7 @@ function vVideos() { marco('Videos', false); main.replaceChildren(D.videos.lengt
 const hora = s => { s = Math.floor(s); const m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'), H = Math.floor(s / 3600); return H ? `${H}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
 function vVideo(id) {
   const v = D.videos.find(x => x.i === id); if (!v) return falta();
-  marco(v.n, true);
+  marco(v.n, true, puede() && h('button', {onclick: () => edDatos('v', id)}, 'Editar'));
   let fr = v.e && h('iframe', {allow: 'fullscreen; encrypted-media; picture-in-picture', allowfullscreen: true, title: v.n, referrerpolicy: 'strict-origin-when-cross-origin'});
   const en = (t, ya) => { const s = Math.floor(t), viejo = fr; if (fr.src) fr = fr.cloneNode(); fr.src = v.p === 'youtube' ? `${v.e}&start=${s}${ya ? '&autoplay=1' : ''}` : v.p === 'vimeo' ? `${v.e}#t=${s}s` : v.e; if (fr !== viejo) viejo.replaceWith(fr); };
   if (fr) en(v.ini);
@@ -464,10 +473,11 @@ function armaVisor(lista, i, libro) {
     const sobre = cara === 'e' || cara === 'f', bt = (x, c, g) => h('button', {onclick: () => voltea(c, g), onpointerdown: e => e.stopPropagation()}, x);
     bts.replaceChildren(...[sobre ? f.rf && bt(cara === 'f' ? 'Ver frente' : 'Ver dorso', cara === 'f' ? 'e' : 'f', true) : f.rb && bt(cara === 'b' ? 'Ver frente' : 'Ver dorso', cara === 'b' ? 'p' : 'b', true), f.re && bt(sobre ? 'Ver carta' : 'Ver sobre', sobre ? 'p' : 'e', false)].filter(Boolean));
     const ps = [f.d && h('p', {}, h('b', {}, f.d)), (f.f || f.l) && h('p', {cls: 'gr'}, [f.f, f.l].filter(Boolean).join(' · ')),
-      q.length && gente(q.map(p => p[0])), q.some(p => p[1] != null) && cara === 'p' && h('div', {cls: 'ch'}, h('button', {'aria-pressed': String(tags), onclick: () => { tags = !tags; datos(); }}, tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto')),
-      otras.length && h('div', {cls: 'ch'}, otras.map(y => h('button', {onclick: () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); }}, y.d ? 'Otra versión: ' + y.d : 'Otra versión'))),
+      q.length && gente(q.map(p => p[0])), q.some(p => p[1] != null) && cara === 'p' && accion('ojo', tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto', () => { tags = !tags; datos(); }, {'aria-pressed': String(tags)}),
+      otras.map(y => accion('cap', y.d ? 'Otra versión: ' + y.d : 'Otra versión', () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); })),
       texto('Transcripción', f.t).map(claro), texto('Contexto histórico', f.c).map(claro)].flat(9).filter(Boolean);
-    da.replaceChildren(...(ps.length ? ps : [h('p', {cls: 'gr'}, 'Esta foto no tiene datos cargados.')])); da.scrollTop = 0;
+    const y0 = da.scrollTop, misma = da.dataset.f === String(f.i); da.dataset.f = f.i;
+    da.replaceChildren(...(ps.length ? ps : [h('p', {cls: 'gr'}, 'Esta foto no tiene datos cargados.')]), ...(puede() ? [accion('edi', 'Editar datos', () => edDatos('f', f.i))] : [])); da.scrollTop = misma ? y0 : 0;
   };
   const rehace = () => { const o = act(); o.el.remove(); S.delete(i); Object.assign(t, {x: 0, y: 0, z: 1}); llena(); datos(); };
   dedos(li, t, {min: 1, max: () => Math.min(16, Math.max(4, act().real * 2)), cambio: () => act().pone(),
@@ -480,7 +490,7 @@ function armaVisor(lista, i, libro) {
     doble: (a, b, zoom) => zoom(a, b, t.z > 1.01 ? 1 : 2.5)});
   ver.replaceChildren(h('div', {cls: 'b'}, h('button', {onclick: () => { cerrarVisor(); history.back(); }}, '✕ Cerrar'), cuenta, ant, sig), li, asa, da); const finP = panel(asa, da, li, 'panel_foto', .32); llena(); datos();
   const ro = new ResizeObserver(() => { for (const [k, o] of S) { o.el.style.left = px((k - i) * W()); o.pone(); } if (hoja) pasa(hoja.q); }); ro.observe(li);
-  return {fin: () => { vivo = false; ro.disconnect(); finP(); }};
+  return {datos, fin: () => { vivo = false; ro.disconnect(); finP(); }};
 }
 const claro = e => e.className === 'hoja' ? h('p', {}, e.textContent) : e;
 
@@ -602,7 +612,7 @@ function vArbol() {
     h('option', {value: 0}, 'Árbol completo'), D.arboles.map(a => h('option', {value: a.i, selected: a.i === est.arbol}, a.n))),
     h('div', {cls: 'ocs'}, btOc, btTodo), h('div', {cls: 'flo'}, bz('mas', 'Acercar', () => med(1.4)), bz('men', 'Alejar', () => med(1 / 1.4)), bz('tod', 'Ver todo', ajustar))].filter(Boolean));
   const ro = new ResizeObserver(pide); ro.observe(c); document.fonts.ready.then(pide); for (const f of ['700 13px N', '13px N']) document.fonts.load(f).then(pide, () => 0);
-  limpiar = () => { vivo = false; aviso(''); clearTimeout(tocada); ro.disconnect(); c.width = c.height = 0; };  // el iPhone tarda en soltar la memoria de los lienzos
+  limpiar = queda => { vivo = false; if (queda) pinta(); aviso(''); clearTimeout(tocada); ro.disconnect(); if (!queda) c.width = c.height = 0; };  // el iPhone tarda en soltar la memoria de los lienzos
   btTodo.hidden = true; est.irA = 0; if (irA) est.cerca = irA;
   if (est.vista && est.vista.a === est.arbol) Object.assign(v, {x: est.vista.x, y: est.vista.y, z: est.vista.z});
   if (A) { msg.hidden = true; ya = !!irA && centrar(irA); if (!ya) cambio(); pinta(); }
@@ -662,6 +672,160 @@ function vMapa() {
     if (est.mv) lmap.setView(...est.mv); else lmap.fitBounds(D.mapa.map(p => [p.la, p.lo]), {padding: [34, 34], maxZoom: 12});  // antes que los puntos
     lmap.on('click', () => { if (est.lug) elegir(null); }); marcas();
   }, () => { m.replaceChildren(h('p', {cls: 'vac'}, 'El mapa necesita internet.')); });
+}
+
+// ---- editar: una ficha encima de todo; al guardar manda solo lo que cambió y cómo estaba antes (la PC no pisa lo que no coincide) ----
+const puede = () => !!(D && 'des' in D);
+const clave = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');  // (randomUUID exige https)
+async function api(que, d) {
+  let r; try { r = await fetch('/api/' + que, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(d)}); } catch (e) { throw Error('No se pudo llegar a la PC. Probá de nuevo.'); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw Error(j.error || 'La PC no contestó.'); return j;
+}
+async function deshacer(op) {
+  try { await api('deshacer', {op}); await traer(); V ? V.datos() : ruta()[0] === 'video' && dibujar(); aviso('Cambio deshecho.'); return true; } catch (e) { aviso(e.message); return false; }
+}
+let ultimo = ['', ''];  // el mismo cambio, si se reintenta, lleva la misma clave: la PC no lo hace dos veces
+async function manda(d) {  // true si se guardó; null si se arrepintió
+  const s = JSON.stringify(d); if (ultimo[0] !== s) ultimo = [s, clave()]; const op = ultimo[1];
+  let r = await api('guardar', {...d, op});
+  if (r.avisos) { if (!confirm(r.avisos.map(x => '• ' + x).join('\n') + '\n\n¿Guardar igual?')) return null; r = await api('guardar', {...d, op, igual: true}); }
+  ultimo = ['', '']; r.op = op; return r;
+}
+const listo = async (r, t) => { await traer(); V ? V.datos() : ruta()[0] === 'video' && dibujar(); aviso(t || 'Guardado.', 'Deshacer', () => deshacer(r.op)); };
+
+function fueraEditor() { if (!E) return; E.fin(); E = null; $('#ed').hidden = true; $('#ed').replaceChildren(); }
+async function cierraEditor() {  // desde un botón: también saca su paso del historial
+  fueraEditor(); callado = true;
+  await new Promise(ok => { addEventListener('popstate', ok, {once: true}); history.back(); setTimeout(ok, 700); }); callado = false;
+}
+function editor(titulo, cuerpo, cambio, guardar) {  // cambio() = ¿hay algo sin guardar?; guardar() → respuesta de manda()
+  const ed = $('#ed'), vv = window.visualViewport, sigue = () => !cambio() || confirm('Hay cambios sin guardar. ¿Descartarlos?');
+  const si = h('button', {cls: 'si', onclick: async () => {
+    if (!cambio()) return cierraEditor(); si.disabled = true; document.activeElement?.blur();
+    try { const r = await guardar(); if (r) { await cierraEditor(); await listo(r); if (r.va) ir('/persona/' + r.va); } } catch (e) { aviso(e.message); } si.disabled = false;
+  }}, 'Guardar');
+  const mide = () => { ed.style.height = px(vv.height); ed.style.top = px(vv.offsetTop); };  // con el teclado abierto, lo que queda a la vista
+  if (vv) { vv.addEventListener('resize', mide); vv.addEventListener('scroll', mide); }
+  E = {sub: null, atras: () => { if (E.sub) { E.sub(); return false; } if (!sigue()) return false; fueraEditor(); return true; }, fin: () => { if (vv) { vv.removeEventListener('resize', mide); vv.removeEventListener('scroll', mide); } ed.style.height = ed.style.top = ''; }};
+  ed.replaceChildren(h('div', {cls: 'b'}, h('button', {onclick: () => { if (sigue()) cierraEditor(); }}, 'Cancelar'), h('b', {}, titulo), si), h('div', {cls: 'cue'}, cuerpo));
+  ed.hidden = false; history.pushState({n: paso, visor: 1}, '', aca);
+  if (!quieto()) ed.animate([{opacity: 0}, {opacity: 1}], {duration: 180, easing: 'ease-out'});
+}
+let nl = 0;
+function campo(t, v, op = {}) {  // op: largo, lista (sugerencias), duda, ej
+  const id = op.lista && 'sug' + ++nl, i = op.largo ? h('textarea', {rows: 4}) : h('input', {type: 'text', autocomplete: 'off', placeholder: op.ej, list: id}); i.value = v || '';
+  const ini = i.value, crece = () => { i.style.height = 'auto'; i.style.height = px(Math.max(110, i.scrollHeight + 2)); };
+  if (op.largo) { i.addEventListener('input', crece); requestAnimationFrame(crece); }
+  const d = op.duda != null && h('button', {cls: 'duda', type: 'button', 'aria-pressed': String(op.duda), onclick: () => d.setAttribute('aria-pressed', String(d.getAttribute('aria-pressed') !== 'true'))}, '? Sin confirmar');
+  return {el: h('div', {cls: 'cam'}, h('span', {}, h('label', {}, t), d), i, id && h('datalist', {id}, op.lista.map(x => h('option', {value: x})))), i, val: () => i.value.trim(), toco: () => i.value !== ini, duda: () => !!d && d.getAttribute('aria-pressed') === 'true', nombra: () => i.setAttribute('aria-label', t)};
+}
+const ETI = {caption: 'Descripción', title: 'Título', name: 'Nombre', date: 'Fecha', place: 'Lugar', transcription: 'Transcripción', context: 'Contexto histórico'};
+async function edDatos(t, i) {  // foto o recuerdo, libro y video
+  let f; try { f = await api('ficha', {t, i}); } catch (e) { return aviso(e.message); }
+  if (E) return; const cs = Object.keys(f.c).map(k => [k, campo(ETI[k], f.c[k], {largo: k === 'transcription' || k === 'context' || k === 'caption' && t !== 'f', lista: k === 'place' && f.lu, ej: k === 'date' ? '25/12/1930, 1930, c. 1920' : null})]);
+  cs.forEach(c => c[1].nombra()); const toc = () => cs.filter(c => c[1].toco());
+  editor(t === 'f' ? F.get(i)?.r === 1 ? 'Datos del recuerdo' : 'Datos de la foto' : t === 'l' ? 'Datos del libro' : 'Datos del video', cs.map(c => c[1].el), () => toc().length > 0,
+    () => manda({t, i, antes: Object.fromEntries(toc().map(([k]) => [k, f.c[k]])), ahora: Object.fromEntries(toc().map(([k, c]) => [k, c.val()]))}));
+}
+// Hoja por encima de la ficha (o de la tarjeta): devuelve lo elegido, o null
+function encima(arma) {
+  return new Promise(ok => {
+    const ya = x => { s.remove(); if (E) E.sub = null; ok(x ?? null); }, s = h('div', {cls: 'sub'}); arma(s, ya); $('#ed').append(s); if (E) E.sub = () => ya(null);
+  });
+}
+const opciones = (t, ops) => new Promise(ok => {  // menú de abajo
+  const ya = x => { m.remove(); ok(x); }, m = h('div', {cls: 'tapa', onclick: e => { if (e.target === m) ya(null); }}, h('div', {cls: 'menu', role: 'menu'}, h('b', {}, t), h('div', {cls: 'lis'}, ops.filter(Boolean).map(([v, x]) => h('button', {onclick: () => ya(v)}, x))), h('button', {onclick: () => ya(null)}, 'Cancelar'))); document.body.append(m);
+});
+const elige = (t, fuera) => encima((s, ya) => {
+  const q = h('input', {type: 'search', placeholder: 'Buscar por nombre o apodo', 'aria-label': 'Buscar personas', autocomplete: 'off'}), l = h('div', {cls: 'cue'});
+  const pinta = () => { const ws = norm(q.value).split(/\s+/).filter(Boolean), ps = D.personas.filter(p => !fuera.has(p.i) && ws.every(w => p.k.includes(w)));
+    l.replaceChildren(...(ps.length ? ps.slice(0, 300).map(p => h('button', {cls: 'per', onclick: () => ya(p.i)}, av(p), h('div', {}, h('b', {}, p.n), h('div', {cls: 'gr'}, [p.ap, p.y].filter(Boolean).join(' · '))))) : [h('p', {cls: 'vac'}, 'No hay nadie con ese nombre.')])); };
+  q.addEventListener('input', pinta); s.append(h('div', {cls: 'cabl'}, h('b', {}, t), h('button', {onclick: () => ya(null)}, 'Cancelar')), q, l); pinta();
+});
+const TIPOS = ['Casamiento', 'Pareja', 'Unión de hecho', 'Otro'];
+const relacion = (quien, r = ['Pareja', '', '', '']) => encima((s, ya) => {  // tipo, inicio, casamiento, fin
+  const k = h('select', {'aria-label': 'Tipo'}, [...new Set([...TIPOS, r[0]])].filter(Boolean).map(x => h('option', {value: x, selected: x === r[0]}, x)));
+  const c = [campo('Inicio de la relación', r[1]), campo('Fecha de casamiento', r[2]), campo('Fin de la relación', r[3], {ej: 'Si terminó (separación, divorcio)'})]; c.forEach(x => x.nombra());
+  s.append(h('div', {cls: 'cabl'}, h('b', {}, 'Pareja con ' + quien), h('button', {onclick: () => ya(null)}, 'Cancelar')), h('div', {cls: 'cue'}, h('div', {cls: 'cam'}, h('span', {}, 'Tipo'), k), c.map(x => x.el),
+    h('button', {cls: 'bt', onclick: () => ya([c[1].val() ? 'Casamiento' : k.value, ...c.map(x => x.val())])}, 'Aceptar')));
+});
+const amistad = (quien, r = ['', '']) => encima((s, ya) => {
+  const c = [campo('De dónde se conocen', r[0], {lista: ['Escuela', 'Trabajo', 'Barrio', 'Club', 'Universidad', 'Servicio militar', 'Vacaciones', 'Otros amigos']}), campo('Desde cuándo', r[1])]; c.forEach(x => x.nombra());
+  s.append(h('div', {cls: 'cabl'}, h('b', {}, 'Amistad con ' + quien), h('button', {onclick: () => ya(null)}, 'Cancelar')), h('div', {cls: 'cue'}, c.map(x => x.el), h('button', {cls: 'bt', onclick: () => ya(c.map(x => x.val()))}, 'Aceptar')));
+});
+const quien = i => P.get(i)?.n || 'esta persona';
+async function edPersona(id, pre = {}) {  // pre: lo que ya viene puesto al agregar un pariente nuevo {c, pj, hi, hm, am, de}
+  let f; try { f = await api('ficha', {t: 'p', i: id}); } catch (e) { return aviso(e.message); }
+  if (E) return; const c = f.c, n = {...c, ...pre.c}, du = k => c.uncertain_fields.includes(k), fe = '25/12/1930, 1930, c. 1920';
+  const S = {pj: [...f.pj, ...(pre.pj || [])], hi: [...f.hi, ...(pre.hi || [])], hm: [...f.hm, ...(pre.hm || [])], am: [...f.am, ...(pre.am || [])], father_id: n.father_id, mother_id: n.mother_id};
+  const I = {name: campo('Nombre', c.name, {duda: du('name')}), surname: campo('Apellido', c.surname, {duda: du('surname'), lista: f.ap}), nickname: campo('Apodos (varios: separalos con coma)', c.nickname, {duda: du('nickname')}),
+    birth_date: campo('Fecha', c.birth_date, {duda: du('birth_date'), ej: fe}), birth_place: campo('Lugar', c.birth_place, {duda: du('birth_place'), lista: f.lu}),
+    death_date: campo('Fecha', c.death_date, {duda: du('death_date'), ej: fe}), death_place: campo('Lugar', c.death_place, {duda: du('death_place'), lista: f.lu}), notes: campo('Notas', c.notes, {largo: true}), bio: campo('Biografía', c.bio, {largo: true})};
+  for (const k in I) I[k].nombra(); for (const [k, t] of [['birth_date', 'Fecha de nacimiento'], ['birth_place', 'Lugar de nacimiento'], ['death_date', 'Fecha de fallecimiento'], ['death_place', 'Lugar de fallecimiento']]) I[k].i.setAttribute('aria-label', t);
+  const sx = h('select', {'aria-label': 'Sexo'}, [['', ''], ['F', 'Femenino'], ['M', 'Masculino'], ['O', 'Otro']].map(([v, t]) => h('option', {value: v, selected: v === n.sex}, t)));
+  const fa = h('input', {type: 'checkbox', checked: !!c.deceased}), apaga = () => { I.death_date.i.disabled = fa.checked; }; fa.addEventListener('change', apaga); apaga();
+  const fam = h('div'), ids = l => l.map(x => Array.isArray(x) ? x.length === 3 && Array.isArray(x[2]) ? x[1] : x[0] : x), todos = k => new Set([id, ...ids(S[k])]);
+  const fila = (i, nota, toca, saca, t) => h('div', {cls: 'vin'}, h('button', {onclick: toca || (() => 0), type: 'button'}, h('b', {}, quien(i)), h('div', {cls: 'gr'}, nota)), saca && h('button', {cls: 'x', type: 'button', 'aria-label': 'Quitar', onclick: () => { if (confirm(`¿Quitar a ${quien(i)} de ${t}? (No se elimina a la persona.)`)) { saca(); pinta(); } }}, '✕'));
+  const suma = (t, fn) => h('button', {cls: 'acc', type: 'button', onclick: async () => { await fn(); pinta(); }}, ic('mas'), t);
+  const pinta = () => fam.replaceChildren(...[
+    [['father_id', 'Padre', 'su padre'], ['mother_id', 'Madre', 'su madre']].map(([k, t, tt]) => { const otro = async () => { const x = await elige(t, new Set([id, S.father_id, S.mother_id, ...S.hi])); if (x) { S[k] = x; pinta(); } };
+      return [h('h2', {}, t), S[k] && P.has(S[k]) ? fila(S[k], 'Tocá para cambiar', otro, () => { S[k] = 0; }, 'ser ' + tt) : suma('Elegir', otro)]; }),
+    h('h2', {}, 'Parejas'), S.pj.map((x, j) => fila(x[1], [x[2][0], x[2][2] && 'casados ' + x[2][2], [x[2][1], x[2][3]].filter(Boolean).join(' – ')].filter(Boolean).join(' · '), async () => { const r = await relacion(quien(x[1]), x[2]); if (r) { S.pj[j] = [x[0], x[1], r]; pinta(); } }, () => S.pj.splice(j, 1), 'las parejas')),
+    suma('Agregar pareja', async () => { const x = await elige('Agregar pareja', todos('pj')), r = x && await relacion(quien(x)); if (r) S.pj.push([0, x, r]); }),
+    h('h2', {}, 'Hijos'), S.hi.map((x, j) => fila(x, P.get(x)?.y, null, () => S.hi.splice(j, 1), 'los hijos')), suma('Agregar hijo o hija', async () => { const x = await elige('Agregar hijo o hija', new Set([...todos('hi'), S.father_id, S.mother_id])); if (x) S.hi.push(x); }),
+    h('h2', {}, 'Hermanos'), S.hm.map((x, j) => { const d = f.hd.includes(x); return fila(x, d ? 'Por padre o madre en común' : P.get(x)?.y, null, !d && (() => S.hm.splice(j, 1)), 'los hermanos'); }), suma('Agregar hermano o hermana', async () => { const x = await elige('Agregar hermano o hermana', todos('hm')); if (x) S.hm.push(x); }),
+    h('h2', {}, 'Amigos'), S.am.map((x, j) => fila(x[0], [x[1], x[2] && 'desde ' + x[2]].filter(Boolean).join(', ') || 'Tocá para agregar detalles', async () => { const r = await amistad(quien(x[0]), x.slice(1)); if (r) { S.am[j] = [x[0], ...r]; pinta(); } }, () => S.am.splice(j, 1), 'los amigos')),
+    suma('Agregar amigo o amiga', async () => { const x = await elige('Agregar amigo o amiga', todos('am')); if (x) S.am.push([x, '', '']); })].flat(9).filter(Boolean));
+  const arma = () => {  // solo lo que cambió
+    const antes = {}, ahora = {}, pone = (k, v) => { antes[k] = c[k]; ahora[k] = v; }, v = {}, mete = (k, x) => { if (x.length) v[k] = x; }, ig = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for (const k in I) if (I[k].toco()) pone(k, I[k].val());
+    const un = Object.keys(I).filter(k => I[k].duda()).sort(); if (!ig(un, c.uncertain_fields)) pone('uncertain_fields', un);
+    if (sx.value !== c.sex) pone('sex', sx.value); if (+fa.checked !== c.deceased) pone('deceased', +fa.checked); for (const k of ['father_id', 'mother_id']) if (S[k] !== c[k]) pone(k, S[k]);
+    mete('pj+', S.pj.filter(x => !x[0]).map(x => [x[1], x[2]])); mete('pj-', f.pj.filter(x => !S.pj.some(y => y[0] === x[0])).map(x => x[0])); mete('pj~', S.pj.map(y => [f.pj.find(x => x[0] === y[0]), y]).filter(([a, b]) => a && !ig(a[2], b[2])).map(([a, b]) => [a[0], a[2], b[2]]));
+    for (const k of ['hi', 'hm']) { mete(k + '+', S[k].filter(x => !f[k].includes(x))); mete(k + '-', f[k].filter(x => !S[k].includes(x))); }
+    mete('am+', S.am.filter(x => !f.am.some(y => ig(x, y)))); mete('am-', f.am.filter(x => !S.am.some(y => y[0] === x[0])).map(x => x[0]));
+    return {t: 'p', i: id, antes, ahora, v};
+  }, nada = JSON.stringify(arma());
+  pinta();
+  const borrar = id && h('button', {cls: 'bt pel', type: 'button', onclick: async () => {
+    if (!confirm(`¿Eliminar a ${quien(id)}? Sus fotos no se borran. Después podés deshacerlo.`)) return;
+    const op = clave(); try { await api('borrar', {i: id, op}); } catch (e) { return aviso(e.message); }
+    await cierraEditor(); if (V) { cerrarVisor(); } aca = camino[paso] = '#/personas'; history.replaceState({n: paso}, '', aca); await listo({op}, 'Persona eliminada.'); dibujar();
+  }}, 'Eliminar persona');
+  editor(id ? quien(id) : 'Nueva persona', [h('h2', {}, 'Identidad'), I.name.el, I.surname.el, I.nickname.el, h('div', {cls: 'cam'}, h('span', {}, 'Sexo'), sx), h('h2', {}, 'Nacimiento'), I.birth_date.el, I.birth_place.el, h('h2', {}, 'Fallecimiento'), h('label', {cls: 'til'}, fa, 'Fallecido (fecha desconocida)'), I.death_date.el, I.death_place.el,
+    fam, h('h2', {}, 'Notas y biografía'), I.notes.el, I.bio.el, borrar], () => JSON.stringify(arma()) !== nada, async () => {
+    const d = arma(); if (d.v['hi+'] && !'MF'.includes(sx.value || '-')) { const r = await opciones('Para los hijos, ¿esta persona es...?', [['father_id', 'Padre'], ['mother_id', 'Madre']]); if (!r) return null; d.col = r; }
+    const r = await manda(d); if (r && !id && !pre.de) r.va = r.i; return r;
+  });
+}
+async function pariente(p) {  // desde la tarjeta: a quién agregar y si ya está en el árbol o es alguien nuevo
+  const q = await opciones('Agregar a ' + p.n, [!p.pa && ['pa', 'Padre'], !p.ma && ['ma', 'Madre'], ['pj', 'Pareja'], ['hi', 'Hijo o hija'], ['hm', 'Hermano o hermana'], ['am', 'Amigo o amiga']]); if (!q) return;
+  const nueva = await opciones('¿Quién es?', [[1, 'Una persona nueva'], [2, 'Alguien que ya está en el árbol']]); if (!nueva) return;
+  let yo = {F: 'mother_id', M: 'father_id'}[p.s], padres = {};
+  if (q === 'hi') {
+    if (!yo && !(yo = await opciones(`${p.n} es...`, [['father_id', 'El padre'], ['mother_id', 'La madre']]))) return;
+    const ps = (p.pj || []).map(x => x[0]), o = ps.length ? await opciones(yo === 'father_id' ? '¿Quién es la madre?' : '¿Quién es el padre?', [...ps.map(i => [i, quien(i)]), [-1, 'Otra persona o no se sabe']]) : -1; if (!o) return;
+    padres = {[yo]: p.i, ...(o > 0 ? {[yo === 'father_id' ? 'mother_id' : 'father_id']: o} : {})};
+  }
+  if (nueva === 1) {
+    const otro = q === 'pa' ? p.ma : p.pa;
+    return edPersona(0, {de: p.i, ...({pa: {c: {sex: 'M'}, hi: [p.i]}, ma: {c: {sex: 'F'}, hi: [p.i]}, pj: {pj: [[0, p.i, ['Pareja', '', '', '']]]}, hi: {c: padres}, am: {am: [[p.i, '', '']]},
+      hm: p.pa || p.ma ? {c: {father_id: p.pa || 0, mother_id: p.ma || 0}} : {hm: [p.i]}}[q]), ...((q === 'pa' || q === 'ma') && otro ? {pj: [[0, otro, ['Pareja', '', '', '']]]} : {})});
+  }
+  const ed = $('#ed'); ed.replaceChildren(); ed.hidden = false; history.pushState({n: paso, visor: 1}, '', aca); E = {sub: null, atras: () => { E.sub && E.sub(); fueraEditor(); return true; }, fin: () => 0};
+  let x = null, r = null;
+  try {
+    x = await elige({pa: 'Elegir al padre', ma: 'Elegir a la madre', pj: 'Elegir a la pareja', hi: 'Elegir al hijo o la hija', hm: 'Elegir al hermano o la hermana', am: 'Elegir al amigo o la amiga'}[q], new Set([p.i, p.pa, p.ma, ...(p.hi || []), ...(p.hm || []), ...(p.pj || []).map(y => y[0]), ...(p.am || []).map(y => y[0])].slice(0, 99999)));
+    const rel = x && q === 'pj' ? await relacion(quien(x)) : 1;
+    if (x && rel) {
+      const d = {t: 'p', i: p.i, antes: {}, ahora: {}, v: {}}, k = P.get(x);
+      if (q === 'pa' || q === 'ma') { const c = q === 'pa' ? 'father_id' : 'mother_id'; d.antes[c] = 0; d.ahora[c] = x; }
+      if (q === 'pj') d.v['pj+'] = [[x, rel]]; if (q === 'hm') d.v['hm+'] = [x]; if (q === 'am') d.v['am+'] = [[x, '', '']];
+      if (q === 'hi') { d.i = x; for (const c in padres) { const ya = c === 'father_id' ? k.pa : k.ma; if (ya && ya !== padres[c]) throw Error(`${k.n} ya tiene a ${quien(ya)} como ${c === 'father_id' ? 'padre' : 'madre'}. Se cambia desde su ficha.`); d.antes[c] = ya || 0; d.ahora[c] = padres[c]; } }
+      r = await manda(d);
+    }
+  } catch (e) { aviso(e.message); }
+  if (E) await cierraEditor(); if (r) await listo(r);
 }
 
 // ---- arranque ----
