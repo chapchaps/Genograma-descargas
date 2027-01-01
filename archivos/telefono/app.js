@@ -1,0 +1,671 @@
+'use strict';
+// Página del modo teléfono. Los datos llegan enteros de la PC (/api/datos) y no se guardan en el teléfono.
+// Todo texto del árbol entra con textContent (función h): nunca como HTML.
+const $ = s => document.querySelector(s), main = $('#main'), ver = $('#ver');
+let D = null, P = new Map(), F = new Map(), etag = '', limpiar = null, lmap = null;
+const guardado = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches, px = e => e + 'px';
+const pos = {}, est = {pq: '', pf: 'todas', po: 'fecha', fq: '', rs: 'todo', arbol: 0, cerca: 0};
+
+function h(tag, at, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in at || {}) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), at[k]);
+    else if (k === 'cls') e.className = at[k];
+    else if (at[k] === true) e.setAttribute(k, '');
+    else if (at[k] != null && at[k] !== false) e.setAttribute(k, at[k]);
+  }
+  for (const c of kids.flat(9)) if (c != null && c !== false && c !== '') e.append(c);
+  return e;
+}
+const DIB = {
+  per: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.200.8 3.500 2.700 3.500 5.500',
+  arb: 'M9 3h6v5H9zM2.500 16h6v5h-6zM15.500 16h6v5h-6zM12 8v4M5.500 16v-4h13v4',
+  fot: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01', rec: 'M5 3h10l4 4v14H5zM15 3v4h4M8 12h8M8 16h8',
+  vid: 'M3 5h18v14H3zM10 9l5 3-5 3z', map: 'M12 21s7-6.500 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12M12 11.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5',
+  mas: 'M12 5v14M5 12h14', men: 'M5 12h14', tod: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'};
+function ic(n) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('class', 'ic'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', DIB[n]); s.append(p);
+  return s;
+}
+const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const img = (c, i, t, v) => `/i/${c}/${i}/${t}?v=${v}`;
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+// Historial propio: nunca se navega a un «#...» de verdad (en iPhone eso movía toda la pantalla y a veces la dejaba en blanco)
+const INI = '#/personas', camino = []; let aca = location.hash || INI, paso = history.state?.n || 0, pend = 0, volviendo = false;
+camino[paso] = aca; history.replaceState({n: paso}, '', aca);
+function ir(u) {
+  const d = '#' + u; if (d === aca && !V) return;
+  camino.length = ++paso;  // desde el visor: ocupa su lugar en el historial
+  camino[paso] = aca = d; history[V ? 'replaceState' : 'pushState']({n: paso}, '', d); dibujar();
+}
+function atras() {  // muestra la anterior ya mismo y después acomoda el historial del navegador
+  volviendo = true;
+  if (paso && camino[paso - 1]) {
+    aca = camino[--paso]; camino.length = paso + 1; pend++; history.back(); dibujar();
+    setTimeout(() => { pend = 0; if (!V && location.hash !== aca) history.replaceState({n: paso}, '', aca); }, 700);
+  } else { const r = ruta()[0]; aca = camino[paso] = '#/' + (MADRE[r] || 'personas'); history.replaceState({n: paso}, '', aca); dibujar(); }
+  volviendo = false;
+}
+addEventListener('popstate', e => {
+  if (pend && --pend) return;
+  const d = location.hash || INI; if (V) cerrarVisor();
+  if (e.state?.visor) return history.back();  // «adelante» hacia un visor ya cerrado
+  paso = e.state?.n || 0; camino.length = paso + 1; camino[paso] = d;
+  if (d !== aca) { aca = d; volviendo = true; dibujar(); volviendo = false; }
+});
+let avT, sinRed = false;
+const hayRed = () => { if (sinRed) { sinRed = false; aviso(''); } };  // no borrar otros avisos
+function aviso(t, bot, fn) { const a = $('#aviso'); a.replaceChildren(...[t, bot && h('button', {onclick: () => { aviso(''); fn(); }}, bot)].filter(Boolean)); a.hidden = !t; clearTimeout(avT); if (t) avT = setTimeout(() => { a.hidden = true; }, 5000); }
+
+// ---- datos ----
+async function traer(primera) {
+  let r;
+  try { r = await fetch('/api/datos', {headers: etag ? {'If-None-Match': etag} : {}, cache: 'no-store'}); }
+  catch (e) { return sinPC('No se pudo llegar a la PC.'); }
+  if (r.status === 401) { D = null; etag = ''; cerrarVisor(); return entrar(); }
+  if (r.status === 304) return hayRed();
+  if (!r.ok) { const j = await r.json().catch(() => ({})); return sinPC(j.error || 'La PC no contestó.'); }
+  const nuevo = await r.json();
+  etag = r.headers.get('ETag') || '';
+  D = nuevo; P = new Map(D.personas.map(p => [p.i, p])); F = new Map(D.fotos.map(f => [f.i, f]));
+  for (const p of D.personas) p.k = norm(`${p.n} ${p.ap || ''}`);
+  for (const f of D.fotos) f.k = norm([f.d, f.f, f.l, f.t, f.c, ...(f.q || []).map(q => P.get(q[0])?.n)].join(' '));
+  hayRed();
+  dibujar(!primera);
+}
+function sinPC(t) {
+  sinRed = true; if (D) return aviso(t + ' Se muestra lo último que se cargó.');
+  marco('Genograma', false); $('#nav').hidden = true;
+  main.className = '';
+  main.replaceChildren(h('div', {cls: 'vac'}, h('p', {}, t), h('p', {cls: 'gr'}, 'Fijate que la PC esté prendida, con Genograma abierto en un árbol, y que Tailscale esté conectado en este teléfono.'),
+    h('button', {cls: 'bt', onclick: () => traer(true)}, 'Probar de nuevo')));
+}
+function entrar(err) {
+  marco('Genograma', false); $('#nav').hidden = true; main.className = '';
+  const inp = h('input', {cls: 'cod', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 9, 'aria-label': 'Código', placeholder: '0000 0000'});
+  const e = h('p', {cls: 'err', role: 'alert'}, err);
+  const mandar = async () => {
+    try {
+      const r = await fetch('/api/entrar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({codigo: inp.value})});
+      const j = await r.json();
+      if (r.ok) { inp.blur(); return traer(true); }
+      e.textContent = j.error; inp.select();
+    } catch (x) { e.textContent = 'No se pudo llegar a la PC.'; }
+  };
+  inp.addEventListener('keydown', k => { if (k.key === 'Enter') mandar(); });
+  const suelto = navigator.standalone === false && /iPhone|iPad/.test(navigator.userAgent);
+  main.replaceChildren(h('div', {cls: 'ent'}, h('img', {src: '/arte/icono', alt: ''}), h('h2', {}, 'Vincular este teléfono'),
+    suelto && h('p', {cls: 'hoja'}, 'Antes de escribir el código, tocá Compartir → «Agregar a pantalla de inicio» y abrí Genograma desde ese ícono. Si no, después te va a pedir otro código.'),
+    h('p', {style: 'margin-top:10px'}, 'Escribí el código que aparece en la PC, en Opciones → Modo teléfono.'), inp, e, h('button', {cls: 'bt', onclick: mandar}, 'Vincular')));
+}
+
+// ---- marco ----
+const TABS = [['personas', 'per', 'Personas'], ['arbol', 'arb', 'Árbol'], ['fotos', 'fot', 'Fotos'], ['recuerdos', 'rec', 'Recuerdos'], ['videos', 'vid', 'Videos'], ['mapa', 'map', 'Mapa']];
+const MADRE = {persona: 'personas', album: 'fotos', libro: 'recuerdos', video: 'videos'};
+function marco(t, volver, ...der) {
+  $('#top').replaceChildren(...[volver && h('button', {onclick: atras}, '‹ Volver'), h('h1', {}, t), ...der].filter(Boolean));
+}
+function nav(act) {
+  const n = $('#nav'); n.hidden = false;
+  if (!n.firstChild) n.append(h('div', {cls: 'cinta'}), ...TABS.map(([r, i, t]) => {  // riel de cuero, como el de la PC
+    const d = h('span', {cls: 'ri'}), u = '/arte/' + r, im = new Image();
+    im.onload = () => { d.classList.add('ma'); d.style.webkitMaskImage = d.style.maskImage = `url(${u})`; }; im.onerror = () => d.append(ic(i)); im.src = u;
+    return h('button', {'data-r': r, onclick: () => { if (ruta()[0] === r && !ruta()[1]) main.scrollTo({top: 0, behavior: 'smooth'}); else ir('/' + r); }}, d, t);
+  }));
+  n.style.setProperty('--n', Math.max(0, TABS.findIndex(t => t[0] === act)));  // la cinta viaja hasta la elegida
+  for (const b of n.querySelectorAll('button')) { const on = b.dataset.r === act; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
+}
+const ruta = () => aca.replace(/^#\/?/, '').split('/');
+let antes = null;
+function dibujar(igual) {
+  if (!D) return;
+  const act = aca, visor = !!V;
+  if (antes && !igual) pos[antes] = main.scrollTop;
+  if (visor && !igual) cerrarVisor();
+  if (igual && main.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  const [r, id] = ruta(), n = +id || 0, de = volviendo && antes && antes.match(/^#\/persona\/(\d+)/);
+  if (r === 'arbol' && de) est.irA = +de[1];  // de la tarjeta se vuelve al árbol con esa persona en el centro
+  const y = igual ? main.scrollTop : pos[act] || 0;
+  if (igual && (r === 'arbol' || r === 'mapa' || r === 'video')) return;  // no mover lo que se está mirando
+  if (limpiar) { limpiar(); limpiar = null; }
+  main.className = '';
+  ({arbol: vArbol, fotos: vFotos, album: vAlbum, recuerdos: vRecuerdos, libro: vLibro, videos: vVideos, video: vVideo, mapa: vMapa, persona: vPersona}[r] || vPersonas)(n);
+  if (!igual && antes && antes !== act && !quieto()) $('#velo').animate([{opacity: .85}, {opacity: 0}], {duration: 190, easing: 'ease-out'});  // el velo, no la pantalla: animar lo que se desplaza parpadea en iPhone
+  nav(MADRE[r] || r || 'personas');
+  main.scrollTop = y; antes = act;
+}
+const falta = () => { marco('Genograma', true); main.replaceChildren(h('p', {cls: 'vac'}, 'Esto ya no está en el árbol.')); };
+
+// ---- piezas ----
+const inic = p => p.n.split(/\s+/).map(x => x.replace(/[^\p{L}]/gu, '')).filter(Boolean).map(x => x[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase() || '?';
+const av = (p, g) => p.a ? h('img', {cls: 'av' + (g ? ' g' : ''), src: img('a', p.i, 's', p.a), alt: '', loading: 'lazy'}) : h('div', {cls: 'av' + (g ? ' g' : ''), 'aria-hidden': 'true'}, inic(p));
+const filaP = (p, nota) => h('button', {cls: 'per', onclick: () => ir('/persona/' + p.i)}, av(p), h('div', {}, h('b', {}, p.n), h('div', {cls: 'gr'}, [p.ap, p.y, nota].filter(Boolean).join(' · '))));
+const caja = (id, nota) => { const p = P.get(id); return p && h('button', {cls: 'cj', onclick: () => ir('/persona/' + id)}, p.n, h('small', {}, [p.y, nota].filter(Boolean).join(' · '))); };
+const grupo = (t, cs) => { cs = cs.filter(Boolean); return cs.length ? [h('h2', {}, t), h('div', {cls: 'dos'}, cs)] : []; };
+const pares = ps => { ps = ps.filter(x => x[1]); return ps.length ? h('dl', {}, ps.map(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])) : null; };
+const texto = (t, x) => x ? [h('h2', {}, t), h('div', {cls: 'hoja'}, x)] : [];
+const mini = (f, lista, rot) => h('button', {cls: 'ft', 'aria-label': rot || f.d || 'Foto', onclick: () => abrirVisor(lista, lista.findIndex(x => x.f === f.i))},
+  h('img', {src: img('p', f.i, 's', f.v), loading: 'lazy', decoding: 'async', alt: ''}), rot && h('span', {}, rot));
+// Galería de a tandas: agrega más al acercarse al final
+function galeria(fs, rot, raiz = main) {
+  const g = h('div', {cls: 'gal'}), fin = h('div', {style: 'height:1px'}), lista = fs.map(f => ({f: f.i}));
+  let n = 0;
+  const mas = () => { g.append(...fs.slice(n, n + 60).map(f => mini(f, lista, rot && rot(f)))); n += 60; if (n >= fs.length) { ob.disconnect(); fin.remove(); } };
+  const ob = new IntersectionObserver(e => { if (e[0].isIntersecting) mas(); }, {root: raiz, rootMargin: '900px'});
+  mas();
+  const falta_ = (pos[aca] || 0) / 110 * 3;  // al volver, lo suficiente para quedar en el mismo lugar
+  while (n < fs.length && n < falta_ + 30) mas();
+  if (n < fs.length) ob.observe(fin);
+  return [g, n < fs.length && fin];
+}
+const libre = f => !f.o;
+const porFecha = (a, b) => (a.z || 99999999) - (b.z || 99999999) || a.i - b.i;
+
+// ---- personas ----
+function vPersonas() {
+  marco(D.nombre, false, h('button', {onclick: menu, 'aria-label': 'Más opciones'}, '•••'));
+  const lista = h('div'), q = h('input', {type: 'search', placeholder: 'Buscar por nombre o apodo', value: est.pq, 'aria-label': 'Buscar personas', autocomplete: 'off'});
+  const pinta = () => {
+    est.pq = q.value;
+    const ws = norm(q.value).split(/\s+/).filter(Boolean), ps = D.personas.filter(p => ws.every(w => p.k.includes(w)));
+    const ar = !ws.length && ps.filter(p => p.ar), rec = !ws.length && vistos.map(i => P.get(i)).filter(Boolean).slice(0, 5);
+    lista.replaceChildren(...[rec && rec.length ? [h('h2', {}, 'Vistos hace poco'), rec.map(p => filaP(p))] : [], ar && ar.length ? [h('h2', {}, 'Acceso rápido'), ar.map(p => filaP(p))] : [],
+      h('h2', {}, ws.length ? plural(ps.length, 'persona', 'personas') : `Todas las personas (${ps.length})`), ps.map(p => filaP(p))].flat(9));
+  };
+  q.addEventListener('input', pinta);
+  main.replaceChildren(q, lista); pinta();
+}
+const vistos = [];
+function menu() {
+  cerrarVisor();
+  main.replaceChildren(h('h2', {}, 'Este árbol'), pares([['Personas', D.personas.length], ['Fotos', D.fotos.filter(f => f.r !== 1 && !f.o).length], ['Libros', D.libros.length], ['Videos', D.videos.length], ['Genograma', 'v' + D.version]]),
+    h('p', {cls: 'gr', style: 'margin-top:14px'}, 'Por ahora es solo para mirar. Los cambios se hacen en la PC.'),
+    h('button', {cls: 'bt s', onclick: () => dibujar()}, 'Volver'),
+    h('button', {cls: 'bt s', onclick: async () => {
+      if (!confirm('¿Desvincular este teléfono? Para volver a entrar vas a necesitar otro código.')) return;
+      await fetch('/api/salir', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => 0); location.reload();
+    }}, 'Desvincular este teléfono'));
+  main.scrollTop = 0;
+}
+function vPersona(id) {
+  const p = P.get(id);
+  if (!p) return falta();
+  const k = vistos.indexOf(id); if (k >= 0) vistos.splice(k, 1); vistos.unshift(id); vistos.length = Math.min(vistos.length, 20);
+  const delArbol = (camino[paso - 1] || '').startsWith('#/arbol');  // «Volver» ya lleva a esta persona en el árbol
+  marco('', true, !delArbol && h('button', {onclick: () => { est.irA = id; est.arbol = 0; ir('/arbol'); }}, 'Ver en el árbol'));
+  const mias = D.fotos.filter(f => libre(f) && (f.q || []).some(q => q[0] === id)).sort(porFecha);
+  const fs = mias.filter(f => f.r !== 1), ds = mias.filter(f => f.r === 1), en = i => F.get(i)?.q?.some(q => q[0] === id);
+  const ls = D.libros.filter(b => b.q.includes(id) || b.h.some(x => en(x[1]))), vs = D.videos.filter(v => v.q.some(q => q[0] === id));
+  const dato = (a, b) => [a, b].filter(Boolean).join(' · ');
+  main.replaceChildren(...[h('div', {cls: 'cab'}, av(p, 1), h('div', {}, h('h3', {}, p.n), p.ap && h('div', {}, p.ap), h('div', {cls: 'gr'}, p.y))),
+    pares([['Nacimiento', dato(p.nf, p.nl)], ['Fallecimiento', dato(p.mf, p.ml) || (p.m ? 'Sin datos' : '')], ['Edad', p.ed]]),
+    grupo('Padres', [p.pa, p.ma].map(i => caja(i))), grupo((p.pj || []).length > 1 ? 'Parejas' : 'Pareja', (p.pj || []).map(x => caja(x[0], x[1]))),
+    grupo('Hijos', (p.hi || []).map(i => caja(i))), grupo('Hermanos', (p.hm || []).map(i => caja(i))), grupo('Amigos', (p.am || []).map(x => caja(x[0], x[1]))),
+    texto('Biografía', p.bi), texto('Notas', p.no),
+    fs.length ? [h('h2', {}, `Fotos (${fs.length})`), galeria(fs)] : [], ds.length ? [h('h2', {}, `Documentos y recuerdos (${ds.length})`), galeria(ds, f => f.d)] : [],
+    ls.length ? [h('h2', {}, 'Libros'), gLibros(ls)] : [], vs.length ? [h('h2', {}, 'Videos'), gVideos(vs)] : []].flat(9).filter(Boolean));
+}
+
+// ---- fotos, álbumes, recuerdos, libros y videos ----
+const chips = (ops, act, fn) => h('div', {cls: 'ch'}, ops.map(([v, t]) => h('button', {cls: v === act ? 'on' : '', 'aria-pressed': String(v === act), onclick: () => fn(v)}, t)));
+function buscador(k, hint, pinta) {
+  const q = h('input', {type: 'search', placeholder: hint, value: est[k], 'aria-label': hint, autocomplete: 'off'}); let t;
+  q.addEventListener('input', () => { est[k] = q.value; clearTimeout(t); t = setTimeout(pinta, 180); });
+  return q;
+}
+const filtra = (fs, q) => { const ws = norm(q).split(/\s+/).filter(Boolean); return fs.filter(f => ws.every(w => f.k.includes(w))); };
+function vFotos() {
+  marco('Fotos', false);
+  const g = h('div'), enAl = new Set(D.albumes.flatMap(a => a.f));
+  const pinta = () => {
+    let fs = D.fotos.filter(f => libre(f) && f.r !== 1);
+    if (est.pf === 'albumes') {
+      const as = D.albumes.filter(a => norm(a.n).includes(norm(est.fq)));
+      return g.replaceChildren(as.length ? h('div', {cls: 'gal an'}, as.map(a => { const f = a.f.map(i => F.get(i)).find(Boolean);
+        return h('button', {cls: 'ft', onclick: () => ir('/album/' + a.i)}, f && h('img', {src: img('p', f.i, 's', f.v), loading: 'lazy', alt: ''}), h('span', {}, `${a.n} (${a.f.length})`)); })) : h('p', {cls: 'vac'}, 'No hay álbumes.'));
+    }
+    if (est.pf === 'clas') fs = fs.filter(f => f.q || enAl.has(f.i));
+    if (est.pf === 'sin') fs = fs.filter(f => !f.q && !enAl.has(f.i));
+    fs = filtra(fs, est.fq).sort(est.po === 'fecha' ? porFecha : (a, b) => b.i - a.i);
+    g.replaceChildren(...[h('p', {cls: 'gr', style: 'margin-bottom:8px'}, plural(fs.length, 'foto', 'fotos')), fs.length ? galeria(fs) : h('p', {cls: 'vac'}, 'No hay fotos para mostrar.')].flat(9).filter(Boolean));
+  };
+  const filas = h('div'), botones = () => filas.replaceChildren(chips([['todas', 'Todas'], ['clas', 'Clasificadas'], ['sin', 'Sin clasificar'], ['albumes', 'Álbumes']], est.pf, v => { est.pf = v; botones(); pinta(); }),
+    est.pf === 'albumes' ? '' : chips([['fecha', 'Por fecha'], ['carga', 'Últimas cargadas']], est.po, v => { est.po = v; botones(); pinta(); }));
+  main.replaceChildren(h('div', {cls: 'fila'}, buscador('fq', 'Buscar por persona, lugar o texto', pinta)), filas, g); botones(); pinta();
+}
+function vAlbum(id) {
+  const a = D.albumes.find(x => x.i === id); if (!a) return falta();
+  marco(a.n, true); main.replaceChildren(...galeria(a.f.map(i => F.get(i)).filter(Boolean).sort(porFecha)).filter(Boolean));
+}
+const gLibros = ls => h('div', {cls: 'gal an'}, ls.map(b => h('button', {cls: 'ft', onclick: () => ir('/libro/' + b.i)}, h('img', {src: img('c', b.i, 's', b.v), loading: 'lazy', alt: ''}), h('span', {}, `📖 ${b.n}`))));
+const gVideos = vs => h('div', {cls: 'gal an'}, vs.map(v => h('button', {cls: 'ft', onclick: () => ir('/video/' + v.i)}, h('img', {src: img('v', v.i, 's', v.v), loading: 'lazy', alt: ''}), h('span', {}, `▶ ${v.n}`))));
+function vRecuerdos() {
+  marco('Documentos y recuerdos', false);
+  const g = h('div'), filas = h('div');
+  const pinta = () => {
+    const s = est.rs, sec = x => s === 'todo' || (s === 'no' ? !x.s : x.s === s);
+    const ds = filtra(D.fotos.filter(f => libre(f) && f.r === 1 && sec(f)), est.fq).sort(porFecha);
+    const ls = D.libros.filter(b => sec(b) && norm(`${b.n} ${b.d} ${b.l} ${b.f}`).includes(norm(est.fq)));
+    g.replaceChildren(...[ls.length ? [h('h2', {}, 'Libros'), gLibros(ls)] : [], ds.length ? [h('h2', {}, plural(ds.length, 'recuerdo', 'recuerdos')), galeria(ds, f => f.d)] : [],
+      !ls.length && !ds.length ? h('p', {cls: 'vac'}, 'No hay nada para mostrar.') : ''].flat(9).filter(Boolean));
+  };
+  const botones = () => filas.replaceChildren(chips([['todo', 'Todos'], ...D.secciones.map(s => [s.i, `${s.c} ${s.n}`]), ['no', 'No clasificados']], est.rs, v => { est.rs = v; botones(); pinta(); }));
+  main.replaceChildren(h('div', {cls: 'fila'}, buscador('fq', 'Buscar por persona, lugar o texto', pinta)), filas, g); botones(); pinta();
+}
+const gente = ids => h('div', {cls: 'ch env'}, [...new Set(ids)].map(i => P.get(i)).filter(Boolean).map(p => h('button', {onclick: () => ir('/persona/' + p.i)}, p.n)));
+function vLibro(id) {
+  const b = D.libros.find(x => x.i === id); if (!b) return falta();
+  marco(b.n, true);
+  const lista = b.h.map(([t, f]) => ({f, t})), hs = b.h.filter(x => F.has(x[1]));
+  main.replaceChildren(...[pares([['Fecha', b.f], ['Lugar', b.l]]), b.q.length ? gente(b.q) : null, lista.length ? h('button', {cls: 'bt', onclick: () => abrirVisor(lista, 0, true)}, 'Leer') : null,
+    texto('Descripción', b.d), texto('Transcripción', b.t), texto('Contexto histórico', b.c), h('h2', {}, plural(hs.length, 'hoja', 'hojas')),
+    h('div', {cls: 'gal'}, hs.map(([t, f], i) => h('button', {cls: 'ft', onclick: () => abrirVisor(lista, lista.findIndex(x => x.f === f && x.t === t), true)}, h('img', {src: img('p', f, 's', F.get(f).v), loading: 'lazy', alt: ''}), h('span', {}, t))))].flat(9).filter(Boolean));
+}
+function vVideos() { marco('Videos', false); main.replaceChildren(D.videos.length ? gVideos(D.videos) : h('p', {cls: 'vac'}, 'No hay videos.')); }
+const hora = s => { s = Math.floor(s); const m = Math.floor(s / 60) % 60, x = String(s % 60).padStart(2, '0'), H = Math.floor(s / 3600); return H ? `${H}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
+function vVideo(id) {
+  const v = D.videos.find(x => x.i === id); if (!v) return falta();
+  marco(v.n, true);
+  let fr = v.e && h('iframe', {allow: 'fullscreen; encrypted-media; picture-in-picture', allowfullscreen: true, title: v.n, referrerpolicy: 'strict-origin-when-cross-origin'});
+  const en = (t, ya) => { const s = Math.floor(t), viejo = fr; if (fr.src) fr = fr.cloneNode(); fr.src = v.p === 'youtube' ? `${v.e}&start=${s}${ya ? '&autoplay=1' : ''}` : v.p === 'vimeo' ? `${v.e}#t=${s}s` : v.e; if (fr !== viejo) viejo.replaceWith(fr); };
+  if (fr) en(v.ini);
+  main.replaceChildren(...[fr || h('img', {src: img('v', v.i, 's', v.v), alt: '', style: 'width:100%;border-radius:8px'}), h('a', {cls: 'bt s', href: v.u, target: '_blank', rel: 'noopener noreferrer'}, 'Abrir en su página'),
+    pares([['Fecha', v.f], ['Lugar', v.l]]), v.q.length ? [h('h2', {}, 'Quiénes aparecen'), v.q.filter(q => P.has(q[0])).map(([p, t, n]) => h('div', {cls: 'per'}, av(P.get(p)),
+      h('button', {style: 'flex:1', onclick: () => ir('/persona/' + p)}, h('b', {}, P.get(p).n), h('div', {cls: 'gr'}, n)),
+      fr && v.p !== 'facebook' ? h('button', {cls: 'cj', onclick: () => { en(t, true); main.scrollTop = 0; }}, '▶ ' + hora(t)) : h('span', {cls: 'gr'}, hora(t))))] : [],
+    texto('Descripción', v.d), texto('Transcripción', v.t), texto('Contexto histórico', v.c)].flat(9).filter(Boolean));
+}
+
+// ---- dedos: arrastrar, pellizcar, doble toque, toque largo. v = {x, y, z}: pantalla = punto * z + (x, y) ----
+function dedos(el, v, op) {
+  const ps = new Map(); let ini = null, mov = 0, ult = 0, tu = null, vx = 0, vy = 0, tv = 0, cuadro = 0, largo = 0;
+  const val = x => typeof x === 'function' ? x() : x;
+  const pt = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const zoom = (cx, cy, z) => { z = Math.max(val(op.min), Math.min(val(op.max), z)); v.x = cx - (cx - v.x) * z / v.z; v.y = cy - (cy - v.y) * z / v.z; v.z = z; op.cambio(); };
+  const base = () => { const a = [...ps.values()]; ini = a.length > 1 ? {d: Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]), c: [(a[0][0] + a[1][0]) / 2, (a[0][1] + a[1][1]) / 2]} : null; };
+  const pon = (id, p) => { ps.delete(id); ps.set(id, p); };  // el último que se movió queda al final
+  // El teléfono a veces no avisa que un dedo se levantó: manda la cuenta de toques reales, no la propia
+  const reales = e => { if (e.targetTouches.length >= ps.size) return; while (ps.size > e.targetTouches.length) ps.delete(ps.keys().next().value); tu = [...ps.values()][0] || tu; mov = 99; vx = vy = 0; base(); };
+  const baja = e => {
+    cancelAnimationFrame(cuadro); clearTimeout(largo); if (e.isPrimary) ps.clear();  // el primer dedo: no puede haber otros apoyados
+    try { el.setPointerCapture(e.pointerId); } catch (x) { /* ya se levantó */ }
+    pon(e.pointerId, pt(e));
+    if (ps.size === 1) { mov = 0; tu = pt(e); vx = vy = 0; op.empieza && op.empieza(); if (op.largo) { const p = tu; largo = setTimeout(() => { if (ps.size === 1 && mov < 7) { mov = 99; op.largo(p[0], p[1]); } }, 520); } }
+    else { mov = 99; op.dos && op.dos(); }
+    base();
+  };
+  const mueve = e => {
+    if (!ps.has(e.pointerId)) return;
+    const a = ps.get(e.pointerId), b = pt(e);
+    if (ps.size === 1) {
+      mov = Math.max(mov, Math.hypot(b[0] - tu[0], b[1] - tu[1])); if (mov < 7) return;
+      clearTimeout(largo); pon(e.pointerId, b);
+      const dx = b[0] - a[0], dy = b[1] - a[1], t = e.timeStamp, dt = Math.max(1, t - tv); vx = vx * .4 + dx / dt * .6; vy = vy * .4 + dy / dt * .6; tv = t;
+      if (op.arrastra && op.arrastra(b[0] - tu[0], b[1] - tu[1])) return;
+      v.x += dx; v.y += dy; op.cambio();
+    } else {
+      pon(e.pointerId, b); const o = ini; base(); if (!o || !ini) return;
+      v.x += ini.c[0] - o.c[0]; v.y += ini.c[1] - o.c[1]; zoom(ini.c[0], ini.c[1], v.z * ini.d / Math.max(1, o.d));
+    }
+  };
+  const sube = e => {
+    clearTimeout(largo); if (!ps.delete(e.pointerId)) return; base(); if (ps.size) { tu = [...ps.values()][0]; vx = vy = 0; return; }
+    const p = pt(e), t = e.timeStamp; if (t - tv > 90) vx = vy = 0;
+    if (e.type !== 'pointerup') { op.suelta && op.suelta(0, 0, 0); return; }
+    if (mov < 7) { op.suelta && op.suelta(0, 0, 0); if (t - ult < 300) { ult = 0; op.doble(p[0], p[1], zoom); } else { ult = t; op.toque && op.toque(p[0], p[1]); } return; }
+    if (op.suelta && op.suelta(p[0] - tu[0], p[1] - tu[1], vx)) return;
+    if (!quieto() && Math.hypot(vx, vy) > .15) { let ta = performance.now(); const sig = n => { const d = Math.min(40, n - ta); ta = n; const k = .94 ** (d / 16); vx *= k; vy *= k; v.x += vx * d; v.y += vy * d; op.cambio(); if (Math.hypot(vx, vy) > .03) cuadro = requestAnimationFrame(sig); }; cuadro = requestAnimationFrame(sig); }
+  };
+  const rueda = e => { e.preventDefault(); const p = pt(e); zoom(p[0], p[1], v.z * Math.exp(-e.deltaY / 400)); };
+  el.addEventListener('pointerdown', baja); el.addEventListener('pointermove', mueve); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(k, sube);
+  for (const k of ['touchstart', 'touchmove', 'touchend']) el.addEventListener(k, reales, {passive: true});
+  el.addEventListener('wheel', rueda, {passive: false}); el.addEventListener('contextmenu', e => e.preventDefault());
+  return zoom;
+}
+
+// ---- visor de fotos: una tira con la anterior, la actual y la siguiente, que sigue al dedo ----
+let V = null;
+const SEP = 18;
+function abrirVisor(lista, i, libro) {
+  const f = lista[i] && lista[i].f; lista = lista.filter(x => F.has(x.f)); i = lista[i]?.f === f ? i : lista.findIndex(x => x.f === f);
+  if (i < 0) return;
+  history.pushState({n: paso, visor: 1}, '', aca); ver.hidden = false; ver.className = ''; V = armaVisor(lista, i, !!libro);
+  if (!quieto()) ver.animate([{opacity: 0}, {opacity: 1}], {duration: 180, easing: 'ease-out'});
+}
+function cerrarVisor() {
+  if (!V) return; V.fin(); V = null; const fuera = () => { if (!V) { ver.hidden = true; ver.replaceChildren(); } };
+  if (quieto()) return fuera(); ver.classList.add('sale'); ver.animate([{opacity: 1}, {opacity: 0}], {duration: 170, fill: 'forwards'}); setTimeout(() => { ver.getAnimations().forEach(a => a.cancel()); fuera(); }, 160);
+}
+// Una foto en la tira. Va subiendo de calidad: miniatura, pantalla completa y, al agrandarla, el archivo en su tamaño real
+function cuadro(f, cara, li) {
+  const o = {f, cara, t: {x: 0, y: 0, z: 1}, niv: 0, real: 0, el: h('div', {cls: 'cu'}), marcas: []}, NIV = ['s', 'l', 'o']; let zs = 1, im = null, pide = 0, tz = 0;
+  o.pone = () => {
+    const W = li.clientWidth, H = li.clientHeight, t = o.t; if (!im || !im.naturalWidth || !W || !H) return;
+    const k = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, a = im.naturalHeight * k, x0 = (W - w) / 2, y0 = (H - a) / 2;
+    const lim = (v, c0, n, T) => n * t.z <= T ? (T - n * t.z) / 2 - c0 * t.z : Math.min(-c0 * t.z, Math.max(T - (c0 + n) * t.z, v));  // sin dejar huecos
+    t.x = lim(t.x, x0, w, W); t.y = lim(t.y, y0, a, H); o.real = im.naturalWidth / (w * (devicePixelRatio || 1));
+    im.style.width = px(w * zs); im.style.height = px(a * zs); im.style.transform = `translate(${x0 * t.z + t.x}px,${y0 * t.z + t.y}px) scale(${t.z / zs})`;
+    for (const [m, x, y] of o.marcas) { m.style.left = px((x0 + x * w) * t.z + t.x); m.style.top = px((y0 + y * a) * t.z + t.y); }
+    if (t.z !== zs) { clearTimeout(tz); tz = setTimeout(() => { zs = t.z; o.pone(); }, 140); }  // al soltar, a su tamaño de verdad: así se ve nítida
+    if (t.z > 1.15) o.carga(2);
+  };
+  const entra = (g, n) => { if (n < o.niv || o.listo > n) return; im ? im.replaceWith(g) : o.el.prepend(g); im = g; o.listo = n; o.pone(); o.vino(); o.cargando && o.cargando(false); };
+  o.carga = n => {
+    if (n <= pide && im) return; pide = Math.max(pide, n); const g = h('img', {alt: n ? f.d || 'Foto' : '', draggable: 'false', src: img(cara, f.i, NIV[n], f.v)});
+    if (n === 2 && o.cargando) o.cargando(true);
+    (g.decode ? g.decode() : new Promise((ok, no) => { g.onload = ok; g.onerror = no; })).then(() => entra(g, n), () => { if (n === 2) { o.cargando && o.cargando(false); } });
+  };
+  o.llego = new Promise(ok => { o.vino = ok; }); o.img = () => im;
+  o.caja = () => { const W = li.clientWidth, H = li.clientHeight; if (!im || !im.naturalWidth) return null; const k = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, a = im.naturalHeight * k; return {x: (W - w) / 2, y: (H - a) / 2, w, h: a}; };
+  o.listo = -1; o.carga(0); pide = 0; o.nitida = () => { if (pide < 1) o.carga(1); };
+  o.nombres = si => { o.marcas.forEach(m => m[0].remove()); o.marcas = []; if (si && cara === 'p') for (const [p, x, y] of f.q || []) if (x != null && y != null && P.has(p)) { const m = h('i', {}, P.get(p).n); o.marcas.push([m, x, y]); o.el.append(m); } o.pone(); };
+  return o;
+}
+// Panel que se sube y se baja con el dedo desde el asa: oculto, a media altura, en toda la pantalla o donde se lo deje
+function panel(asa, cont, zona, clave, medio) {
+  const tot = () => zona.clientHeight + cont.clientHeight, caja = zona.parentElement; let fr = guardado(clave), d = null, tap = 0;
+  if (typeof fr !== 'number' || !(fr >= 0 && fr <= 1)) fr = medio; let ult = fr || medio;
+  const pon = (f, anim) => { fr = f; if (f) ult = f; cont.classList.toggle('mueve', !anim); cont.style.height = px(Math.round(tot() * f)); cont.inert = !f; caja.classList.toggle('cer', !f); asa.setAttribute('aria-expanded', String(!!f)); };
+  const deja = f => { pon(f, true); guardado(clave, f); }, alterna = () => deja(fr ? 0 : ult > .95 ? medio : ult);
+  asa.addEventListener('pointerdown', e => { try { asa.setPointerCapture(e.pointerId); } catch (x) { /* ya se levantó */ } d = {y: e.clientY, h: cont.clientHeight, t: tot(), v: 0, yu: e.clientY, tu: e.timeStamp, m: 0}; });
+  asa.addEventListener('pointermove', e => {
+    if (!d) return; d.m = Math.max(d.m, Math.abs(e.clientY - d.y)); if (d.m < 6) return;
+    d.v = d.v * .4 + (d.yu - e.clientY) / Math.max(1, e.timeStamp - d.tu) * .6; d.yu = e.clientY; d.tu = e.timeStamp;
+    cont.classList.add('mueve'); caja.classList.remove('cer'); cont.style.height = px(Math.max(0, Math.min(d.t, d.h + d.y - e.clientY)));
+  });
+  const sube = e => {
+    if (!d) return; const o = d; d = null; tap = e.timeStamp;
+    if (o.m < 6) { if (e.type === 'pointerup') alterna(); return; }
+    let f = cont.clientHeight / Math.max(1, o.t); if (e.timeStamp - o.tu > 90) o.v = 0;
+    if (Math.abs(o.v) > .5) f = o.v > 0 ? [medio, 1].find(x => x > f) || 1 : [medio, 0].find(x => x < f) || 0; else if (f < .1) f = 0; else if (f > .88) f = 1;
+    deja(f);
+  };
+  for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) asa.addEventListener(k, sube);
+  asa.addEventListener('click', e => { if (e.timeStamp - tap > 500) alterna(); });  // teclado y lector de pantalla
+  const ro = new ResizeObserver(() => { if (!d) pon(fr); }); ro.observe(caja); pon(fr);
+  return () => ro.disconnect();
+}
+const asaDe = t => h('button', {cls: 'asa', 'aria-label': t}, h('b', {'aria-hidden': 'true'}));
+
+// Paso de hoja de los libros: la misma cuenta que page_pose y page_frame de la PC (arbol_estilo). p = 0 apoyada, 1 = del otro lado
+function poseHoja(p, w, a) {
+  const an = 46 * Math.PI / 180 * (1 - p) ** 1.15, nx = Math.cos(an), ny = Math.sin(an), lar = w * nx * p, s0 = w * nx + a * ny - lar;
+  const r = Math.max(.01, Math.min(lar * .2, Math.min(w, a) * .11 * Math.min(1, (1 - p) * 2.2))), corte = s0 + Math.PI / 2 * r, q = [[0, 0], [w, 0], [w, a], [0, a]];
+  const lado = frente => {
+    const ps = [];
+    q.forEach(([ax, ay], k) => { const [bx, by] = q[(k + 1) % 4]; for (let i = 0; i < 24; i++) {
+      const u = [ax + (bx - ax) * i / 24, ay + (by - ay) * i / 24], v = [ax + (bx - ax) * (i + 1) / 24, ay + (by - ay) * (i + 1) / 24], du = u[0] * nx + u[1] * ny - corte, dv = v[0] * nx + v[1] * ny - corte;
+      if ((du <= 0) === frente) ps.push(u); if (du * dv < 0) { const t = du / (du - dv); ps.push([u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t]); }
+    } });
+    return ps.map(([x, y]) => { const d = x * nx + y * ny - s0, m = d <= 0 ? 0 : (d < Math.PI * r ? r * Math.sin(d / r) : Math.PI * r - d) - d; return [x + nx * m, y + ny * m]; });
+  };
+  return {nx, ny, s0, r, frente: lado(true), rev: lado(false)};
+}
+function pintaHoja(cv, p, hoja, abajo, papel) {  // hoja y abajo = cuadros; la hoja se levanta y descubre la de abajo
+  const dp = Math.min(3, devicePixelRatio || 1), W = cv.clientWidth, H = cv.clientHeight, g = cv.getContext('2d'), c = hoja.caja(), b = abajo.caja(); if (!g || !c || !b) return;
+  if (cv.width !== Math.round(W * dp) || cv.height !== Math.round(H * dp)) { cv.width = Math.round(W * dp); cv.height = Math.round(H * dp); }
+  g.setTransform(dp, 0, 0, dp, 0, 0); g.clearRect(0, 0, W, H);
+  g.globalAlpha = Math.min(1, p / .16); g.drawImage(abajo.img(), b.x, b.y, b.w, b.h); g.globalAlpha = 1;
+  const {nx, ny, s0, r, frente, rev} = poseHoja(p, c.w, c.h); let ve = p < .84 ? 1 : Math.max(0, (1 - p) / .16); ve = ve * ve * (3 - 2 * ve);
+  const traza = q => { g.beginPath(); q.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); };
+  const deg = (a, z, ps) => { const G = g.createLinearGradient(nx * a, ny * a, nx * z, ny * z); for (const [s, o] of ps) G.addColorStop(Math.max(0, Math.min(1, (s - a) / (z - a || 1))), `rgba(0,0,0,${o})`); return G; };
+  g.translate(c.x, c.y);
+  const fin = s0 + r + Math.max(1, r * 3.2); g.fillStyle = deg(s0, fin, [[s0, .41 * ve], [s0 + r * .9, .41 * ve], [s0 + r * 2.1, .14 * ve], [fin, 0]]); g.fillRect(0, 0, c.w, c.h);
+  if (frente.length > 2) { g.save(); traza(frente); g.clip(); g.drawImage(hoja.img(), 0, 0, c.w, c.h); g.fillStyle = deg(s0, s0 + r, [[s0, 0], [s0 + r * .5, .09], [s0 + r, .35]]); g.fillRect(0, 0, c.w, c.h); g.restore(); }
+  if (rev.length > 2) {
+    const punta = s0 + Math.min(-1, Math.PI * r - c.w * nx * p); g.globalAlpha = ve; g.save(); g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = Math.max(4, r * .5) * dp; g.shadowOffsetY = r * .12 * dp; g.fillStyle = papel; traza(rev); g.fill(); g.restore();
+    g.fillStyle = deg(punta, s0 + r, [[punta, .06], [punta + (s0 - punta) * .5, 0], [s0, .06], [s0 + r * .6, .18], [s0 + r, .39]]); traza(rev); g.fill(); g.globalAlpha = 1;
+  }
+}
+function papelDe(im) {
+  try { const c = h('canvas', {width: 1, height: 1}), g = c.getContext('2d'); g.drawImage(im, 0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return `rgb(${[250, 243, 228].map((v, k) => Math.round(.45 * d[k] + .55 * v)).join()})`; } catch (e) { return '#eadfc6'; }
+}
+function armaVisor(lista, i, libro) {
+  const pista = h('div', {cls: 'pista'}), hd = h('div', {cls: 'hd', hidden: true}, 'Cargando en tamaño real...'), cv = h('canvas', {cls: 'pag', hidden: true}), bts = h('div', {cls: 'vuel'}), li = h('div', {cls: 'li'}, pista, cv, hd, bts), da = h('div', {cls: 'da'}), cuenta = h('span'), t = {x: 0, y: 0, z: 1};
+  const S = new Map(); let cara = 'p', tags = false, x = 0, desde = 0, hoja = null, gira = false, vivo = true;
+  const W = () => li.clientWidth + SEP, act = () => S.get(i);
+  const corre = (a, ms) => { x = a; pista.style.transition = ms && !quieto() ? `transform ${ms}ms cubic-bezier(.22,.8,.3,1)` : 'none'; pista.style.transform = `translate3d(${a}px,0,0)`; };
+  const llena = () => {  // deja armadas solo la actual y las de al lado
+    for (const [k, o] of S) if (Math.abs(k - i) > 1 || o.f.i !== lista[k].f) { o.el.remove(); S.delete(k); }
+    for (const k of [i, i + 1, i - 1]) if (lista[k]) { let o = S.get(k); if (!o) { o = cuadro(F.get(lista[k].f), k === i ? cara : 'p', li); S.set(k, o); pista.append(o.el); } o.el.style.left = px((k - i) * W()); if (k !== i) o.cargando = null; o.nitida(); o.pone(); }
+    const o = act(); o.cargando = si => { hd.hidden = !si; }; hd.hidden = true; Object.assign(t, o.t); o.t = t; o.pone();
+  };
+  const suelta = o => { o.t = {x: 0, y: 0, z: 1}; o.nombres(false); };
+  const paso = d => { if (!lista[i + d]) return false; suelta(act()); i += d; cara = 'p'; const o = act(); if (o && o.cara !== 'p') { o.el.remove(); S.delete(i); } Object.assign(t, {x: 0, y: 0, z: 1}); llena(); datos(); return true; };
+  // Hoja del libro: sigue al dedo y termina de pasar sola. d = 1 adelante, -1 atrás (la anterior vuelve desde el otro lado)
+  const abre = d => { const o = act(), v = S.get(i + d); if (!libro || quieto() || !o || !v || !o.caja() || !v.caja()) return false; const pg = d > 0 ? o : v; hoja = {d, pg, ab: d > 0 ? v : o, q: 0, papel: papelDe(pg.img()), an: 0}; cv.hidden = false; pista.style.visibility = 'hidden'; pasa(0); return true; };
+  const pasa = q => { hoja.q = q; pintaHoja(cv, hoja.d > 0 ? q : 1 - q, hoja.pg, hoja.ab, hoja.papel); };
+  const listo = si => { const d = hoja.d; cancelAnimationFrame(hoja.an); hoja = null; if (si) paso(d); corre(0); pista.style.visibility = ''; cv.hidden = true; };
+  const sigue = (si, ms) => { const a = hoja.q, z = si ? 1 : 0, t0 = performance.now(), n = t => { if (!vivo || !hoja) return; const k = Math.min(1, Math.max(0, t - t0) / ms); pasa(a + (z - a) * (a ? 1 - (1 - k) ** 2 : (1 - Math.cos(Math.PI * k)) / 2)); if (k < 1) hoja.an = requestAnimationFrame(n); else listo(si); }; hoja.an = requestAnimationFrame(n); hoja.va = si; };
+  const ya = () => { if (hoja) listo(!!hoja.va); };  // otro gesto en pleno movimiento: termina de una
+  const boton = d => { if (gira) return; ya(); if (!lista[i + d]) return; if (t.z > 1.01) { Object.assign(t, {x: 0, y: 0, z: 1}); act().pone(); } if (abre(d)) sigue(true, 760); else ir1(d, 300); };
+  const ir1 = (d, ms) => { const a = x; if (!paso(d)) return corre(0, 220); corre(a + d * W()); pista.getBoundingClientRect(); corre(0, ms); };  // ya es la nueva, y llega deslizándose
+  const ant = h('button', {onclick: () => boton(-1), 'aria-label': 'Anterior'}, '‹'), sig = h('button', {onclick: () => boton(1), 'aria-label': 'Siguiente'}, '›');
+  const asa = asaDe('Datos de la foto');
+  // Dar vuelta la foto: el giro de la PC (turn_pose). Si un lado es vertical y el otro horizontal, suma un cuarto de vuelta
+  const voltea = (c, giro) => {
+    if (gira) return; ya(); const vieja = act(); gira = true; Object.assign(t, {x: 0, y: 0, z: 1}); vieja.pone(); vieja.nombres(false); vieja.t = {x: 0, y: 0, z: 1};
+    const nueva = cuadro(vieja.f, c, li), a = c === 'b' || c === 'f' ? 1 : -1; nueva.el.style.visibility = 'hidden'; pista.append(nueva.el); nueva.nitida();
+    const cambia = () => { vieja.el.remove(); S.set(i, nueva); cara = c; nueva.el.style.visibility = ''; gira = false; llena(); datos(); };
+    Promise.race([nueva.llego, new Promise(ok => setTimeout(ok, 2500))]).then(() => {
+      if (!vivo) return; const A = vieja.caja(), B = nueva.caja(); if (quieto() || !A || !B) return cambia();
+      if (!giro) { nueva.el.style.visibility = ''; nueva.el.animate([{opacity: 0}, {opacity: 1}], 200); vieja.el.animate([{opacity: 1}, {opacity: 0}], {duration: 200, fill: 'forwards'}); return void setTimeout(() => vivo && cambia(), 200); }
+      const z = (A.w - A.h) * (B.w - B.h) < 0 ? 45 : 0, la = Math.max(A.w, A.h), lb = Math.max(B.w, B.h), me = (la + lb) / 2, ms = z ? 340 : 260, P = `perspective(${Math.round(2.6 * me)}px) `;
+      const de = {transform: P + 'rotateY(0deg) rotateZ(0deg) scale(1)', opacity: 1}, medio = (s, l) => ({transform: P + `rotateY(${s * 89.5}deg) rotateZ(${z}deg) scale(${me / l})`, opacity: .72});
+      vieja.el.animate([de, medio(a, la)], {duration: ms, easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards'});
+      setTimeout(() => { if (!vivo) return; vieja.el.style.visibility = 'hidden'; nueva.el.style.visibility = ''; nueva.el.animate([medio(-a, lb), de], {duration: ms, easing: 'cubic-bezier(.1,.4,.6,1)'}); setTimeout(() => vivo && cambia(), ms); }, ms);
+    });
+  };
+  const datos = () => {
+    const f = F.get(lista[i].f), it = lista[i], q = (f.q || []).filter(p => P.has(p[0])), otras = D.fotos.filter(y => y.w === f.i || (f.w && (y.w === f.w || y.i === f.w) && y.i !== f.i));
+    cuenta.textContent = `${it.t ? it.t + ' · ' : ''}${i + 1} de ${lista.length}`; ant.style.opacity = i ? '' : .3; sig.style.opacity = lista[i + 1] ? '' : .3; act().nombres(tags);
+    const sobre = cara === 'e' || cara === 'f', bt = (x, c, g) => h('button', {onclick: () => voltea(c, g), onpointerdown: e => e.stopPropagation()}, x);
+    bts.replaceChildren(...[sobre ? f.rf && bt(cara === 'f' ? 'Ver frente' : 'Ver dorso', cara === 'f' ? 'e' : 'f', true) : f.rb && bt(cara === 'b' ? 'Ver frente' : 'Ver dorso', cara === 'b' ? 'p' : 'b', true), f.re && bt(sobre ? 'Ver carta' : 'Ver sobre', sobre ? 'p' : 'e', false)].filter(Boolean));
+    const ps = [f.d && h('p', {}, h('b', {}, f.d)), (f.f || f.l) && h('p', {cls: 'gr'}, [f.f, f.l].filter(Boolean).join(' · ')),
+      q.length && gente(q.map(p => p[0])), q.some(p => p[1] != null) && cara === 'p' && h('div', {cls: 'ch'}, h('button', {'aria-pressed': String(tags), onclick: () => { tags = !tags; datos(); }}, tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto')),
+      otras.length && h('div', {cls: 'ch'}, otras.map(y => h('button', {onclick: () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); }}, y.d ? 'Otra versión: ' + y.d : 'Otra versión'))),
+      texto('Transcripción', f.t).map(claro), texto('Contexto histórico', f.c).map(claro)].flat(9).filter(Boolean);
+    da.replaceChildren(...(ps.length ? ps : [h('p', {cls: 'gr'}, 'Esta foto no tiene datos cargados.')])); da.scrollTop = 0;
+  };
+  const rehace = () => { const o = act(); o.el.remove(); S.delete(i); Object.assign(t, {x: 0, y: 0, z: 1}); llena(); datos(); };
+  dedos(li, t, {min: 1, max: () => Math.min(16, Math.max(4, act().real * 2)), cambio: () => act().pone(),
+    empieza: () => { if (gira) return; ya(); const m = new DOMMatrix(getComputedStyle(pista).transform).m41; desde = t.z > 1.01 ? 0 : m; if (m || x) corre(desde); },  // agarrar la tira en pleno movimiento
+    dos: () => { if (hoja) listo(false); corre(0, 150); }, arrastra: dx => { if (gira) return true; if (t.z > 1.01) return false;
+      if (libro && !x) { const d = dx < 0 ? 1 : -1; if (hoja && hoja.d !== d) listo(false); if (hoja || (lista[i + d] && abre(d))) { pasa(Math.min(.98, Math.abs(dx) / (W() * .95))); return true; } }
+      let a = desde + dx; if (!lista[i + (a < 0 ? 1 : -1)]) a *= .32; corre(a); return true; },
+    suelta: (dx, dy, vx) => { if (gira) return true; if (hoja) { const si = hoja.q > .35 || (Math.abs(vx) > .3 && vx * hoja.d < 0 && hoja.q > .03); sigue(si, si ? 420 * (1 - hoja.q) + 120 : 240); return true; }
+      if (!x) return t.z <= 1.01; const d = x < 0 ? 1 : -1; if (Math.abs(x) > W() * .35 || (Math.abs(vx) > .3 && vx * d < 0 && Math.abs(x) > 12)) ir1(d, 260); else corre(0, 220); return true; },
+    doble: (a, b, zoom) => zoom(a, b, t.z > 1.01 ? 1 : 2.5)});
+  ver.replaceChildren(h('div', {cls: 'b'}, h('button', {onclick: () => { cerrarVisor(); history.back(); }}, '✕ Cerrar'), cuenta, ant, sig), li, asa, da); const finP = panel(asa, da, li, 'panel_foto', .32); llena(); datos();
+  const ro = new ResizeObserver(() => { for (const [k, o] of S) { o.el.style.left = px((k - i) * W()); o.pone(); } if (hoja) pasa(hoja.q); }); ro.observe(li);
+  return {fin: () => { vivo = false; ro.disconnect(); finP(); }};
+}
+const claro = e => e.className === 'hoja' ? h('p', {}, e.textContent) : e;
+
+// ---- árbol (lienzo: solo se dibuja lo que entra en la pantalla) ----
+const BW = 150, BH = 60, caraImg = new Map();
+function vArbol() {
+  marco('Árbol familiar', false); main.className = 'lleno';
+  const c = h('canvas', {'aria-label': 'Árbol familiar. Tocá una persona para abrir su tarjeta.'}), g = c.getContext('2d'), v = {x: 0, y: 0, z: 1}; let A = est.dib && est.dib.a === est.arbol ? est.dib.A : null, irA = est.irA, ya = false, pend = 0, vivo = true, pedido = 0;
+  const css = getComputedStyle(document.documentElement), col = n => css.getPropertyValue(n).trim();
+  const min = () => A ? Math.min(.35, c.clientWidth / A.w, c.clientHeight / A.h) * .9 : .05;
+  const pide = () => { if (!pend) pend = requestAnimationFrame(() => { pend = 0; if (vivo) pinta(); }); };
+  const cambio = () => { const W = c.clientWidth, H = c.clientHeight, m = 80; v.x = Math.min(W - m, Math.max(m - A.w * v.z, v.x)); v.y = Math.min(H - m, Math.max(m - A.h * v.z, v.y)); est.vista = {...v, a: est.arbol}; pide(); };
+  const partir = (t, w, n) => {
+    const out = []; let l = '';
+    for (const p of t.split(' ')) { const s = l ? l + ' ' + p : p; if (l && g.measureText(s).width > w) { out.push(l); l = p; } else l = s; }
+    out.push(l);
+    if (out.length > n) { out.length = n; out[n - 1] += '…'; }
+    return out.map(s => { while (s.length > 2 && g.measureText(s).width > w) s = s.replace(/.…?$/, '…').replace(/(.)…$/, '$1…').slice(0, -2) + '…'; return s; });
+  };
+  const pinta = () => {
+    const W = c.clientWidth, H = c.clientHeight, dp = Math.min(3, devicePixelRatio || 1);
+    if (c.width !== Math.round(W * dp) || c.height !== Math.round(H * dp)) { c.width = Math.round(W * dp); c.height = Math.round(H * dp); }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e9dcbd'; g.fillRect(0, 0, c.width, c.height);
+    if (!A) return;
+    g.setTransform(dp * v.z, 0, 0, dp * v.z, dp * v.x, dp * v.y);
+    const x0 = -v.x / v.z, y0 = -v.y / v.z, x1 = x0 + W / v.z, y1 = y0 + H / v.z;
+    g.strokeStyle = col('--linea'); g.lineWidth = Math.max(1.3, .8 / v.z);
+    for (const d of [0, 1]) { g.lineWidth = Math.max(1.3, .8 / v.z); g.setLineDash(d ? [5, 4] : []); g.beginPath(); for (const l of A.l) if (l[4] === d && Math.max(l[0], l[2]) >= x0 && Math.min(l[0], l[2]) <= x1 && Math.max(l[1], l[3]) >= y0 && Math.min(l[1], l[3]) <= y1) { g.moveTo(l[0], l[1]); g.lineTo(l[2], l[3]); } g.stroke(); }
+    g.setLineDash([]); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const cerca = v.z > .38;
+    if (cerca) for (const [x, y, t, i, ex] of A.t) {
+      if (x < x0 - 120 || x > x1 + 120 || y < y0 - 40 || y > y1 + 40) continue;
+      g.font = '700 11px N,serif'; const s = [t, i === 'heart' ? '💔' : i === 'cross' ? '✝\ufe0e' : ''].filter(Boolean).join(' ');
+      if (s) { const w = g.measureText(s).width; g.fillStyle = '#e9dcbd'; g.fillRect(x - w / 2 - 2, y - 7, w + 4, 14); g.fillStyle = col('--gris'); g.fillText(s, x, y); }
+      if (ex) { const k = ex.indexOf(' de '); g.font = '10px N,serif'; g.fillStyle = col('--gris'); g.fillText(k < 0 ? ex : ex.slice(0, k), x, y - 24); if (k >= 0) g.fillText(ex.slice(k + 1), x, y - 13); }
+    }
+    for (const [id, x, y, gh] of A.b) {
+      if (x + BW / 2 < x0 || x - BW / 2 > x1 || y + BH / 2 < y0 || y - BH / 2 > y1) continue;
+      const p = P.get(id); if (!p) continue;
+      g.fillStyle = gh ? '#efe6d2' : id === est.cerca ? '#e3c48c' : col('--caja'); g.strokeStyle = id === est.cerca ? col('--ac') : col('--linea'); g.lineWidth = id === est.cerca ? 2.5 : 1.2;
+      g.beginPath(); g.roundRect ? g.roundRect(x - BW / 2, y - BH / 2, BW, BH, 5) : g.rect(x - BW / 2, y - BH / 2, BW, BH); g.fill(); g.stroke();
+      let l = x - BW / 2 + 5; const r = x + BW / 2 - 5;
+      if (p.a && !gh) {
+        const u = img('a', id, 's', p.a); let m = caraImg.get(u); if (!m) { m = new Image(); m.onload = pide; m.src = u; caraImg.set(u, m); }
+        const n = cerca ? 40 : 52; if (m.complete && m.naturalWidth) g.drawImage(m, cerca ? l : x - n / 2, y - n / 2, n, n); l += n + 5;
+      }
+      if (!cerca) { if (!p.a || gh) { g.font = '700 26px N,serif'; g.fillStyle = col('--gris'); g.fillText(inic(p), x, y + 1); } continue; }
+      const mx = (l + r) / 2; g.fillStyle = gh ? '#8a7458' : col('--tinta'); let px = 13, ls;
+      do { g.font = `700 ${px}px N,serif`; ls = partir(p.n, r - l, 9); px--; } while (px > 8 && (ls.length > (p.ap ? 2 : 3) || p.n.split(' ').some(w => g.measureText(w).width > r - l)));
+      ls = ls.slice(0, p.ap ? 2 : 3); const pas = (px + 1) * 1.12, y2 = y - (p.y ? 7 : 0), ap = p.ap && ls.length < 3, yy = y2 - (ls.length + (ap ? 1 : 0) - 1) * pas / 2;
+      ls.forEach((s, k) => g.fillText(s, mx, yy + k * pas));
+      if (ap) { g.font = 'italic 11px N,serif'; g.fillStyle = col('--ac'); g.fillText(partir(p.ap, r - l, 1)[0], mx, yy + ls.length * pas); }
+      if (p.y) { g.font = '11.5px N,serif'; g.fillStyle = col('--gris'); g.fillText(p.y, mx, y + 22); }
+    }
+    for (const m of A.m) {  // insignias de lo que está oculto: ＋N rama, ▲N ancestros, ♥N pareja
+      const [x, y, n, k] = m; if (x < x0 - 60 || x > x1 + 60 || y < y0 - 40 || y > y1 + 40) continue;
+      const q = Math.max(1, .62 / v.z), t = `${{r: '+', a: '▲', p: '♥\ufe0e'}[k]}${n}`; g.font = `700 ${12 * q}px N,serif`; const w = g.measureText(t).width + 10 * q, a = 18 * q;
+      g.fillStyle = col('--hoja'); g.strokeStyle = col('--ac'); g.lineWidth = 1.3 * q; g.beginPath(); g.roundRect ? g.roundRect(x - w / 2, y - a / 2, w, a, 4 * q) : g.rect(x - w / 2, y - a / 2, w, a); g.fill(); g.stroke(); g.fillStyle = col('--ac'); g.fillText(t, x, y + q);
+      m.q = q; m.w = w;
+    }
+  };
+  const ajustar = () => { const W = c.clientWidth, H = c.clientHeight; v.z = Math.min(1, W / A.w, H / A.h) * .96; v.x = (W - A.w * v.z) / 2; v.y = (H - A.h * v.z) / 2; cambio(); };
+  const centrar = id => { const b = A.b.find(x => x[0] === id && !x[3]); if (!b) return false; v.z = Math.max(v.z, .8); v.x = c.clientWidth / 2 - b[1] * v.z; v.y = c.clientHeight / 2 - b[2] * v.z; cambio(); return true; };
+  const caja_ = (X, Y) => A.b.find(k => Math.abs(k[1] - X) <= BW / 2 && Math.abs(k[2] - Y) <= BH / 2);
+  const nom = id => P.get(id)?.n || 'esta persona';
+  // Lo mismo que hace un clic en la PC: insignia = volver a mostrar; línea de hijos = ocultar la rama; línea de pareja = ocultar la pareja y su familia
+  const tocaRama = (X, Y) => {
+    const m = A.m.find(k => Math.abs(k[0] - X) <= Math.max((k.w || 30) / 2, 22 / v.z) && Math.abs(k[1] - Y) <= Math.max(10 * (k.q || 1), 20 / v.z));
+    if (m) { const [, , , k, a, b] = m; pideArbol(k === 'r' ? ['rama', a] : k === 'p' ? ['pareja', a, b] : ['cambiar', a], a); return true; }
+    if (caja_(X, Y) || v.z < .25) return false;
+    let mejor = null, dm = 16 / v.z;
+    for (const l of A.l) if (l.length > 5) { const d = Math.hypot(Math.max(Math.min(l[0], l[2]) - X, 0, X - Math.max(l[0], l[2])), Math.max(Math.min(l[1], l[3]) - Y, 0, Y - Math.max(l[1], l[3]))); if (d < dm) { dm = d; mejor = l; } }
+    if (!mejor) return false;
+    const [a, b] = mejor.slice(5), antes_ = JSON.stringify(est.oculto || null);
+    pideArbol(b ? ['pareja', a, b] : ['rama', a], a, () => aviso(b ? `Se ocultó a ${nom(b)} y su familia.` : `Se ocultó la rama de ${nom(a)}.`, 'Deshacer', () => { est.oculto = JSON.parse(antes_); pideArbol(null, a); }));
+    return true;
+  };
+  const menuCaja = (x, y) => {  // toque largo: el menú del clic derecho
+    if (!A) return; const b = caja_((x - v.x) / v.z, (y - v.y) / v.z); if (!b || b[3] || v.z < .25) return;
+    const id = b[0], cierra = () => m.remove(), it = (t, fn) => h('button', {onclick: () => { cierra(); fn(); }}, t);
+    const m = h('div', {cls: 'tapa', onclick: cierra}, h('div', {cls: 'menu', role: 'menu'}, h('b', {}, nom(id)), it('Abrir tarjeta', () => { est.cerca = id; ir('/persona/' + id); }),
+      !est.arbol && it('Ocultar a ' + nom(id), () => { const antes_ = JSON.stringify(est.oculto || null); pideArbol(['ocultar', id], null, () => aviso(`Se ocultó a ${nom(id)}.`, 'Deshacer', () => { est.oculto = JSON.parse(antes_); pideArbol(null); })); }), it('Cancelar', () => 0)));
+    main.append(m);
+  };
+  const ocultos = () => {  // «N ocultos»: a quién volver a mostrar
+    const m = h('div', {cls: 'tapa', onclick: e => { if (e.target === m) m.remove(); }}, h('div', {cls: 'menu'}, h('b', {}, 'Personas ocultas'), h('p', {cls: 'gr'}, 'Tocá a quién volver a mostrar.'),
+      h('div', {cls: 'lis'}, A.o.map(([id, suelta]) => h('button', {onclick: () => { m.remove(); pideArbol(['mostrar', id], null, () => centrar(id)); }}, nom(id) + (suelta ? ' (sin relación)' : '')))),
+      h('button', {onclick: () => { m.remove(); pideArbol(['mostrar', ...A.o.map(o => o[0])]); }}, 'Mostrar a todos'), h('button', {onclick: () => m.remove()}, 'Cerrar')));
+    main.append(m);
+  };
+  const zoom = dedos(c, v, {min, max: 3, largo: menuCaja, cambio: () => A && cambio(), doble: (x, y, z) => A && z(x, y, v.z * 1.8), toque: (x, y) => {
+    if (!A) return; const X = (x - v.x) / v.z, Y = (y - v.y) / v.z;
+    tocada = setTimeout(() => { if (!vivo || tocaRama(X, Y)) return; const b = caja_(X, Y); if (b && v.z > .25) { est.cerca = b[0]; ir('/persona/' + b[0]); } }, 310);
+  }});
+  let tocada = 0; c.addEventListener('pointerdown', () => clearTimeout(tocada));
+  const msg = h('p', {cls: 'vac', style: 'position:absolute;inset:0'}, 'Cargando el árbol...');
+  const btOc = h('button', {cls: 'oc', onclick: ocultos, hidden: true}), btTodo = h('button', {cls: 'oc', onclick: () => pideArbol(['todo'])}, 'Mostrar todo');
+  // Cada teléfono tiene sus propias ramas ocultas (est.oculto): empieza como está la PC y no cambia nada allá
+  const pideArbol = async (act, ancla, luego) => {
+    if (act) aviso('');
+    const n = ++pedido, cual = est.arbol, punto = A && ancla != null && A.b.find(b => b[0] === ancla && !b[3]), en = punto && [punto[1] * v.z + v.x, punto[2] * v.z + v.y];
+    try {
+      const r = await fetch('/api/arbol', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id: cual, e: est.oculto || null, h: act || null})});
+      if (!r.ok) throw 0; const a = await r.json(); if (!vivo || n !== pedido) return;
+      A = a; est.dib = {a: cual, A}; if (a.e) est.oculto = a.e; msg.hidden = A.b.length > 0; if (!A.b.length) msg.textContent = 'Todavía no hay nadie para mostrar.';
+      const k = (A.o || []).length; btOc.hidden = !k; btOc.textContent = `${k} ${k === 1 ? 'oculto' : 'ocultos'}`;
+      btTodo.hidden = !a.e || !(a.e.r.length || a.e.t.length || a.e.p.length);
+      const q = en && A.b.find(b => b[0] === ancla && !b[3]); if (q) { v.x = en[0] - q[1] * v.z; v.y = en[1] - q[2] * v.z; }  // lo que se tocó queda en su lugar
+      if (act && act[0] !== 'ver') { cambio(); c.animate && !quieto() && c.animate([{opacity: .35}, {opacity: 1}], 200); } else if (ya) cambio(); else ubicar();
+      luego && luego();
+    } catch (e) { if (!vivo) return; if (A) aviso('No se pudo cambiar el árbol.'); else { msg.hidden = false; msg.textContent = 'No se pudo cargar el árbol.'; } }
+  };
+  const ubicar = () => {
+    if (irA && centrar(irA)) { ya = true; return; }
+    if (est.vista && est.vista.a === est.arbol) { Object.assign(v, {x: est.vista.x, y: est.vista.y, z: est.vista.z}); cambio(); } else if (!centrar(est.cerca || D.cur) && A.b.length) { const W = A.w / 2, b = A.b.filter(k => !k[3]).sort((a, c) => a[2] - c[2] || Math.abs(a[1] - W) - Math.abs(c[1] - W))[0]; v.z = .7; centrar(b[0]); }
+  };
+  const bz = (i, t, fn) => h('button', {'aria-label': t, onclick: () => A && fn()}, ic(i)), med = k => zoom(c.clientWidth / 2, c.clientHeight / 2, v.z * k);
+  main.replaceChildren(...[c, msg, D.arboles.length && h('select', {cls: 'sel', 'aria-label': 'Elegir árbol', onchange: e => { est.arbol = +e.target.value; est.vista = null; A = null; irA = 0; ya = false; pide(); pideArbol(); }},
+    h('option', {value: 0}, 'Árbol completo'), D.arboles.map(a => h('option', {value: a.i, selected: a.i === est.arbol}, a.n))),
+    h('div', {cls: 'ocs'}, btOc, btTodo), h('div', {cls: 'flo'}, bz('mas', 'Acercar', () => med(1.4)), bz('men', 'Alejar', () => med(1 / 1.4)), bz('tod', 'Ver todo', ajustar))].filter(Boolean));
+  const ro = new ResizeObserver(pide); ro.observe(c); document.fonts.ready.then(pide); for (const f of ['700 13px N', '13px N']) document.fonts.load(f).then(pide, () => 0);
+  limpiar = () => { vivo = false; aviso(''); clearTimeout(tocada); ro.disconnect(); c.width = c.height = 0; };  // el iPhone tarda en soltar la memoria de los lienzos
+  btTodo.hidden = true; est.irA = 0; if (irA) est.cerca = irA;
+  if (est.vista && est.vista.a === est.arbol) Object.assign(v, {x: est.vista.x, y: est.vista.y, z: est.vista.z});
+  if (A) { msg.hidden = true; ya = !!irA && centrar(irA); if (!ya) cambio(); pinta(); }
+  pideArbol(irA && !est.arbol ? ['ver', irA] : null, ya ? irA : null);
+}
+
+// ---- mapa (Leaflet, igual que en la PC) ----
+const LAB = {birth: ['Nacimiento', 'Nacimientos'], death: ['Fallecimiento', 'Fallecimientos'], photo: ['Foto', 'Fotos'], doc: ['Recuerdo', 'Recuerdos'], video: ['Video', 'Videos']};
+function cargarMapa() {  // no llamarla «leaflet»: esa biblioteca crea una global con ese nombre y la pisa
+  if (window.L) return Promise.resolve();
+  const u = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.';
+  return new Promise((ok, no) => {
+    document.head.append(h('link', {rel: 'stylesheet', href: u + 'css', integrity: 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=', crossorigin: ''}),
+      h('script', {src: u + 'js', integrity: 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', crossorigin: '', onload: ok, onerror: no}));
+  });
+}
+const grupoMapa = (k, n, cuerpo) => {
+  let an = null; const d = h('details', {open: !est.cerr.has(k)}, h('summary', {onclick: e => {  // se pliega como en la PC
+    e.preventDefault(); if (an) return; const abre = !d.open; est.cerr[abre ? 'delete' : 'add'](k); if (abre) d.open = true; if (quieto()) { d.open = abre; return; }
+    const a = px(cuerpo.offsetHeight), q = [{height: '0px'}, {height: a}]; cuerpo.style.overflow = 'hidden'; an = cuerpo.animate(abre ? q : q.reverse(), {duration: 220, easing: 'ease', fill: 'forwards'});
+    setTimeout(() => { d.open = abre; an.cancel(); an = null; cuerpo.style.overflow = ''; }, 215);
+  }}, `${LAB[k][1]} (${n})`), cuerpo); return d;
+};
+function vMapa() {
+  marco('Mapa', false); main.className = 'lleno';
+  est.cerr = est.cerr || new Set(); est.capas = est.capas || guardado('mapa_capas') || ['birth', 'photo', 'doc', 'video'];  // como viene en la PC
+  const m = h('div', {id: 'mapa'}), l = h('div', {cls: 'lug'}), filas = h('div', {cls: 'filt'}); let vivo = true, puntos = [], finP = null;
+  limpiar = () => { vivo = false; finP && finP(); if (lmap) { est.mv = [lmap.getCenter(), lmap.getZoom()]; lmap.remove(); lmap = null; } };
+  if (!D.mapa.length) { limpiar = null; main.className = ''; return main.replaceChildren(h('p', {cls: 'vac'}, 'Todavía no hay lugares ubicados. Se detectan en la PC, en la pestaña Mapa.')); }
+  const asa = asaDe('Lista del mapa');
+  const lista = () => {  // lo del punto elegido o, si no hay ninguno, todo lo que hay en el mapa
+    const p = D.mapa.find(x => x.n === est.lug), de = k => est.capas.includes(k) ? [...new Set((p ? [p] : D.mapa).flatMap(x => x.q[k] || []))] : [];
+    const per = k => { const s = new Set(de(k)), ps = D.personas.filter(x => s.has(x.i)); return ps.length ? grupoMapa(k, ps.length, h('div', {}, ps.map(x => filaP(x)))) : null; };
+    const fo = k => { const fs = de(k).map(i => F.get(i)).filter(Boolean).sort(porFecha); return fs.length ? grupoMapa(k, fs.length, h('div', {}, galeria(fs, null, l).filter(Boolean))) : null; };
+    const vs = de('video'), vi = D.videos.filter(x => vs.includes(x.i));
+    const ps = [per('birth'), per('death'), fo('photo'), fo('doc'), vi.length ? grupoMapa('video', vi.length, gVideos(vi)) : null].filter(Boolean);
+    l.replaceChildren(h('div', {cls: 'cabl'}, h('b', {}, p ? p.n : 'Todo lo que hay en el mapa'), p && h('button', {onclick: () => elegir(null)}, 'Ver todo')), ...(ps.length ? ps : [h('p', {cls: 'gr'}, 'No hay nada de lo que elegiste mostrar.')]));
+  };
+  const elegir = n => { est.lug = n; est.mscr = 0; for (const [k, p] of puntos) k.getElement().classList.toggle('on', p.n === n); lista(); l.scrollTop = 0; };
+  const marcas = () => {
+    for (const [k] of puntos) k.remove(); puntos = [];
+    for (const p of D.mapa) {
+      const n = est.capas.reduce((a, k) => a + (p.q[k] || []).length, 0), s = Math.min(46, 26 + Math.sqrt(n) * 5); if (!n) continue;
+      const k = L.marker([p.la, p.lo], {icon: L.divIcon({className: 'pt' + (p.n === est.lug ? ' on' : ''), html: String(n), iconSize: [s, s]}), alt: p.n}).addTo(lmap); k.getElement().style.lineHeight = s - 4 + 'px';
+      k.on('click', () => elegir(p.n)); puntos.push([k, p]);
+    }
+  };
+  const filtros = () => filas.replaceChildren(h('div', {cls: 'ch'}, Object.keys(LAB).map(k => { const on = est.capas.includes(k); return h('button', {cls: on ? 'on' : '', 'aria-pressed': String(on), onclick: () => {
+    est.capas = on ? est.capas.filter(x => x !== k) : [...est.capas, k]; guardado('mapa_capas', est.capas); const x = filas.firstChild.scrollLeft; filtros(); filas.firstChild.scrollLeft = x;
+    const p = D.mapa.find(q => q.n === est.lug); if (p && !est.capas.some(c => (p.q[c] || []).length)) est.lug = null; if (lmap) marcas(); lista(); }}, LAB[k][1]); })));
+  l.addEventListener('scroll', () => { est.mscr = l.scrollTop; }, {passive: true});
+  const sc = est.mscr || 0; main.replaceChildren(filas, m, asa, l); filtros(); finP = panel(asa, l, m, 'panel_mapa', .42); lista(); l.scrollTop = sc;
+  const ro = new ResizeObserver(() => lmap && m.clientHeight > 40 && lmap.invalidateSize({pan: false})); ro.observe(m);
+  cargarMapa().then(() => {
+    if (!vivo) return;
+    lmap = L.map(m, {zoomControl: false}); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '&copy; OpenStreetMap'}).addTo(lmap);
+    if (est.mv) lmap.setView(...est.mv); else lmap.fitBounds(D.mapa.map(p => [p.la, p.lo]), {padding: [34, 34], maxZoom: 12});  // antes que los puntos
+    lmap.on('click', () => { if (est.lug) elegir(null); }); marcas();
+  }, () => { m.replaceChildren(h('p', {cls: 'vac'}, 'El mapa necesita internet.')); });
+}
+
+// ---- arranque ----
+if (navigator.standalone) document.documentElement.classList.add('ios');
+document.addEventListener('visibilitychange', () => { if (!document.hidden && D) traer(); });
+setInterval(() => { if (!document.hidden && D && !V) traer(); }, 20000);
+traer(true);
