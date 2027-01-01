@@ -542,7 +542,7 @@ function armaVisor(lista, i, libro, nuevas) {
 const claro = e => e.className === 'hoja' ? h('p', {}, e.textContent) : e;
 
 // ---- árbol (lienzo: solo se dibuja lo que entra en la pantalla) ----
-const BW = 150, BH = 60, caraImg = new Map();
+const BW = 150, BH = 60, caraImg = new Map(); let papelImg = null;
 function vArbol() {
   marco('Árbol familiar', false); main.className = 'lleno';
   const c = h('canvas', {'aria-label': 'Árbol familiar. Tocá una persona para abrir su tarjeta.'}), g = c.getContext('2d'), v = {x: 0, y: 0, z: 1}; let A = est.dib && est.dib.a === est.arbol ? est.dib.A : null, irA = est.irA, ya = false, pend = 0, vivo = true, pedido = 0;
@@ -557,10 +557,18 @@ function vArbol() {
     if (out.length > n) { out.length = n; out[n - 1] += '…'; }
     return out.map(s => { while (s.length > 2 && g.measureText(s).width > w) s = s.replace(/.…?$/, '…').replace(/(.)…$/, '$1…').slice(0, -2) + '…'; return s; });
   };
+  // El papel de la PC (D.papel = su color medio): se corre con el árbol y no cambia de tamaño con el zoom, igual que allá
+  const fondo = D.papel || '#e9dcbd'; let trama = null;
+  if (D.papel && !papelImg) { papelImg = new Image(); papelImg.src = '/arte/papel'; }
+  if (D.papel && !papelImg.naturalWidth) papelImg.addEventListener('load', () => pide());
   const pinta = () => {
     const W = c.clientWidth, H = c.clientHeight, dp = Math.min(3, devicePixelRatio || 1);
     if (c.width !== Math.round(W * dp) || c.height !== Math.round(H * dp)) { c.width = Math.round(W * dp); c.height = Math.round(H * dp); }
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#e9dcbd'; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = fondo; g.fillRect(0, 0, c.width, c.height);
+    if (D.papel && papelImg.naturalWidth) {
+      trama = trama || g.createPattern(papelImg, 'repeat'); const w = papelImg.naturalWidth, a = papelImg.naturalHeight, ox = (v.x % w + w) % w - w, oy = (v.y % a + a) % a - a;
+      g.setTransform(dp, 0, 0, dp, Math.round(dp * ox), Math.round(dp * oy)); g.fillStyle = trama; g.fillRect(0, 0, W + w, H + a);
+    }
     if (!A) return;
     g.setTransform(dp * v.z, 0, 0, dp * v.z, dp * v.x, dp * v.y);
     const x0 = -v.x / v.z, y0 = -v.y / v.z, x1 = x0 + W / v.z, y1 = y0 + H / v.z;
@@ -571,7 +579,7 @@ function vArbol() {
     if (cerca) for (const [x, y, t, i, ex] of A.t) {
       if (x < x0 - 120 || x > x1 + 120 || y < y0 - 40 || y > y1 + 40) continue;
       g.font = '700 11px N,serif'; const s = [t, i === 'heart' ? '💔' : i === 'cross' ? '✝\ufe0e' : ''].filter(Boolean).join(' ');
-      if (s) { const w = g.measureText(s).width; g.fillStyle = '#e9dcbd'; g.fillRect(x - w / 2 - 2, y - 7, w + 4, 14); g.fillStyle = col('--gris'); g.fillText(s, x, y); }
+      if (s) { const w = g.measureText(s).width; g.fillStyle = fondo; g.fillRect(x - w / 2 - 2, y - 7, w + 4, 14); g.fillStyle = col('--gris'); g.fillText(s, x, y); }
       if (ex) { const k = ex.indexOf(' de '); g.font = '10px N,serif'; g.fillStyle = col('--gris'); g.fillText(k < 0 ? ex : ex.slice(0, k), x, y - 24); if (k >= 0) g.fillText(ex.slice(k + 1), x, y - 13); }
     }
     for (const [id, x, y, gh] of A.b) {
