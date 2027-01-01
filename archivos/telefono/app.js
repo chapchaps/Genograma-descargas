@@ -104,15 +104,15 @@ function entrar(err) {
   const e = h('p', {cls: 'err', role: 'alert'}, err);
   const mandar = async () => {
     try {
-      const r = await fetch('/api/entrar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({codigo: inp.value})});
+      const r = await fetch('/api/entrar', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({codigo: inp.value, ipad: esIpad})});
       const j = await r.json();
       if (r.ok) { inp.blur(); return traer(true); }
       e.textContent = j.error; inp.select();
     } catch (x) { e.textContent = 'No se pudo llegar a la PC.'; }
   };
   inp.addEventListener('keydown', k => { if (k.key === 'Enter') mandar(); });
-  const suelto = navigator.standalone === false && /iPhone|iPad/.test(navigator.userAgent);
-  main.replaceChildren(h('div', {cls: 'ent'}, h('img', {src: '/arte/icono', alt: ''}), h('h2', {}, 'Vincular este teléfono'),
+  const suelto = navigator.standalone === false && (/iPhone/.test(navigator.userAgent) || esIpad);
+  main.replaceChildren(h('div', {cls: 'ent'}, h('img', {src: '/arte/icono', alt: ''}), h('h2', {}, 'Vincular este dispositivo'),
     suelto && h('p', {cls: 'hoja'}, 'Antes de escribir el código, tocá Compartir → «Agregar a pantalla de inicio» y abrí Genograma desde ese ícono. Si no, después te va a pedir otro código.'),
     h('p', {style: 'margin-top:10px'}, 'Escribí el código que aparece en la PC, en Opciones → Modo teléfono.'), inp, e, h('button', {cls: 'bt', onclick: mandar}, 'Vincular')));
 }
@@ -125,19 +125,31 @@ function marco(t, volver, ...der) {
 }
 function nav(act) {
   const n = $('#nav'); n.hidden = false;
-  if (!n.firstChild) n.append(h('div', {cls: 'cinta'}), ...TABS.map(([r, i, t]) => {  // riel de cuero, como el de la PC
+  if (!n.firstChild) n.append(h('div', {cls: 'lem', 'aria-hidden': 'true'}, h('b'), h('i', {}, 'Genograma')), h('div', {cls: 'cinta'}), ...TABS.map(([r, i, t]) => {  // riel de cuero, como el de la PC
     const d = h('span', {cls: 'ri'}), u = '/arte/' + r, im = new Image();
     im.onload = () => { d.classList.add('ma'); d.style.webkitMaskImage = d.style.maskImage = `url(${u})`; }; im.onerror = () => d.append(ic(i)); im.src = u;
     return h('button', {'data-r': r, onclick: () => { if (ruta()[0] === r && !ruta()[1]) main.scrollTo({top: 0, behavior: 'smooth'}); else ir('/' + r); }}, d, t);
   }));
-  n.style.setProperty('--n', Math.max(0, TABS.findIndex(t => t[0] === act)));  // la cinta viaja hasta la elegida
+  n.querySelector('.lem b').textContent = D.nombre; n.style.setProperty('--n', Math.max(0, TABS.findIndex(t => t[0] === act)));  // la cinta viaja hasta la elegida
   for (const b of n.querySelectorAll('button')) { const on = b.dataset.r === act; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
 }
+const esIpad = /iPad/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;  // el iPad se presenta como Mac
+// Tamaños: los decide la pantalla (app.css tiene los mismos límites). En una tablet la lista de personas queda al lado de la tarjeta
+const tablet = matchMedia('(min-width:740px) and (min-height:501px)');
+tablet.addEventListener('change', () => { if (!D || V || E) return; const p = ruta()[0]; dibujar(p === 'arbol' || p === 'mapa' || p === 'video'); });
+let ladoD = null, ladoL = null;
+function lado(r) {
+  const si = tablet.matches && /^(personas?)?$/.test(r); let l = $('#lado'); $('#medio').classList.toggle('con', si);
+  if (!si) return; if (!l) { l = h('aside', {id: 'lado', 'aria-label': 'Personas'}); $('#medio').prepend(l); ladoL = listaPersonas(l, true); } else if (ladoD !== D) ladoL();
+  ladoD = D;
+}
+const marcaLado = id => { est.sel = id; for (const b of document.querySelectorAll('#lado .per')) b.classList.toggle('on', +b.dataset.i === id);
+  const b = $('#lado .per.on'), l = b?.parentElement; if (b) { const x = b.getBoundingClientRect(), y = l.getBoundingClientRect(); if (x.top < y.top || x.bottom > y.bottom) l.scrollTop += x.top - y.top - y.height / 3; } };
 const ruta = () => aca.replace(/^#\/?/, '').split('/');
 let antes = null;
 function dibujar(igual) {
   if (!D) return;
-  const act = aca, visor = !!V, r0 = antes !== aca;
+  const act = aca, visor = !!V, r0 = antes !== aca; lado(ruta()[0]);
   if (antes && !igual) pos[antes] = main.scrollTop;
   const dib = !igual && r0 && !quieto() && antes?.startsWith('#/arbol') && main.querySelector('canvas');
   if (visor && !igual) cerrarVisor();
@@ -159,7 +171,7 @@ const falta = () => { marco('Genograma', true); main.replaceChildren(h('p', {cls
 // ---- piezas ----
 const inic = p => p.n.split(/\s+/).map(x => x.replace(/[^\p{L}]/gu, '')).filter(Boolean).map(x => x[0]).filter((_, i, a) => i === 0 || i === a.length - 1).join('').toUpperCase() || '?';
 const av = (p, g) => p.a ? h('img', {cls: 'av' + (g ? ' g' : ''), src: img('a', p.i, 's', p.a), alt: '', loading: 'lazy'}) : h('div', {cls: 'av' + (g ? ' g' : ''), 'aria-hidden': 'true'}, inic(p));
-const filaP = (p, nota) => h('button', {cls: 'per', onclick: () => ir('/persona/' + p.i)}, av(p), h('div', {}, h('b', {}, p.n), h('div', {cls: 'gr'}, [p.ap, p.y, nota].filter(Boolean).join(' · '))));
+const filaP = (p, nota) => h('button', {cls: 'per', 'data-i': p.i, onclick: () => ir('/persona/' + p.i)}, av(p), h('div', {}, h('b', {}, p.n), h('div', {cls: 'gr'}, [p.ap, p.y, nota].filter(Boolean).join(' · '))));
 const caja = (id, nota) => { const p = P.get(id); return p && h('button', {cls: 'cj', onclick: () => ir('/persona/' + id)}, p.n, h('small', {}, [p.y, nota].filter(Boolean).join(' · '))); };
 const grupo = (t, cs) => { cs = cs.filter(Boolean); return cs.length ? [h('h2', {}, t), h('div', {cls: 'dos'}, cs)] : []; };
 const pares = ps => { ps = ps.filter(x => x[1]); return ps.length ? h('dl', {}, ps.map(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])) : null; };
@@ -173,7 +185,7 @@ function galeria(fs, rot, raiz = main) {
   const mas = () => { g.append(...fs.slice(n, n + 60).map(f => mini(f, lista, rot && rot(f)))); n += 60; if (n >= fs.length) { ob.disconnect(); fin.remove(); } };
   const ob = new IntersectionObserver(e => { if (e[0].isIntersecting) mas(); }, {root: raiz, rootMargin: '900px'});
   mas();
-  const falta_ = (pos[aca] || 0) / 110 * 3;  // al volver, lo suficiente para quedar en el mismo lugar
+  const falta_ = (pos[aca] || 0) / 110 * Math.max(3, Math.ceil(raiz.clientWidth / 110));  // al volver, lo suficiente para quedar en el mismo lugar
   while (n < fs.length && n < falta_ + 30) mas();
   if (n < fs.length) ob.observe(fin);
   return [g, n < fs.length && fin];
@@ -184,16 +196,20 @@ const porFecha = (a, b) => (a.z || 99999999) - (b.z || 99999999) || a.i - b.i;
 // ---- personas ----
 function vPersonas() {
   marco(D.nombre, false, puede() && h('button', {cls: 'mas', onclick: () => edPersona(0), 'aria-label': 'Nueva persona'}, ic('mas')), h('button', {onclick: menu, 'aria-label': 'Más opciones'}, '•••'));
-  const lista = h('div'), q = h('input', {type: 'search', placeholder: 'Buscar por nombre o apodo', value: est.pq, 'aria-label': 'Buscar personas', autocomplete: 'off'});
+  if (!tablet.matches) return void listaPersonas(main);
+  const i = [...vistos, D.cur, D.personas[0]?.i].find(x => P.has(x)); if (i) vPersona(i, true); else main.replaceChildren(h('p', {cls: 'vac'}, 'Todavía no hay personas en este árbol.'));
+}
+function listaPersonas(donde, alLado) {
+  const lista = h('div', {cls: 'lisp'}), q = h('input', {type: 'search', placeholder: alLado ? 'Buscar persona' : 'Buscar por nombre o apodo', value: est.pq, 'aria-label': 'Buscar personas', autocomplete: 'off'});
   const pinta = () => {
     est.pq = q.value;
     const ws = norm(q.value).split(/\s+/).filter(Boolean), ps = D.personas.filter(p => ws.every(w => p.k.includes(w)));
-    const ar = !ws.length && ps.filter(p => p.ar), rec = !ws.length && vistos.map(i => P.get(i)).filter(Boolean).slice(0, 5);
+    const ar = !ws.length && ps.filter(p => p.ar), rec = !alLado && !ws.length && vistos.map(i => P.get(i)).filter(Boolean).slice(0, 5);
     lista.replaceChildren(...[rec && rec.length ? [h('h2', {}, 'Vistos hace poco'), rec.map(p => filaP(p))] : [], ar && ar.length ? [h('h2', {}, 'Acceso rápido'), ar.map(p => filaP(p))] : [],
-      h('h2', {}, ws.length ? plural(ps.length, 'persona', 'personas') : `Todas las personas (${ps.length})`), ps.map(p => filaP(p))].flat(9));
+      h('h2', {}, ws.length ? plural(ps.length, 'persona', 'personas') : `Todas las personas (${ps.length})`), ps.map(p => filaP(p))].flat(9)); if (alLado) marcaLado(est.sel);
   };
   q.addEventListener('input', pinta);
-  main.replaceChildren(q, lista); pinta();
+  donde.replaceChildren(q, lista); pinta(); return pinta;
 }
 const vistos = [];
 function menu() {
@@ -203,17 +219,19 @@ function menu() {
       D.des && h('button', {cls: 'bt s', onclick: async () => { if (await deshacer(D.des[0])) menu(); }}, 'Deshacer')],
     h('button', {cls: 'bt s', onclick: () => dibujar()}, 'Volver'),
     h('button', {cls: 'bt s', onclick: async () => {
-      if (!confirm('¿Desvincular este teléfono? Para volver a entrar vas a necesitar otro código.')) return;
+      if (!confirm('¿Desvincular este dispositivo? Para volver a entrar vas a necesitar otro código.')) return;
       await fetch('/api/salir', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => 0); location.reload();
-    }}, 'Desvincular este teléfono')].flat(9).filter(Boolean));
+    }}, 'Desvincular este dispositivo')].flat(9).filter(Boolean));
   main.scrollTop = 0;
 }
-function vPersona(id) {
+function vPersona(id, madre) {
   const p = P.get(id);
   if (!p) return falta();
+  marcaLado(id);
   const k = vistos.indexOf(id); if (k >= 0) vistos.splice(k, 1); vistos.unshift(id); vistos.length = Math.min(vistos.length, 20);
   const delArbol = (camino[paso - 1] || '').startsWith('#/arbol');  // «Volver» ya lleva a esta persona en el árbol
-  marco('', true, !delArbol && h('button', {onclick: () => { est.irA = id; est.arbol = 0; ir('/arbol'); }}, 'Ver en el árbol'), puede() && h('button', {onclick: () => edPersona(id)}, 'Editar'));
+  marco(tablet.matches ? 'Personas' : '', !madre, !delArbol && h('button', {onclick: () => { est.irA = id; est.arbol = 0; ir('/arbol'); }}, 'Ver en el árbol'), puede() && h('button', {onclick: () => edPersona(id)}, 'Editar'),
+    tablet.matches && puede() && h('button', {cls: 'mas', onclick: () => edPersona(0), 'aria-label': 'Nueva persona'}, ic('mas')), tablet.matches && h('button', {onclick: menu, 'aria-label': 'Más opciones'}, '•••'));
   const mias = D.fotos.filter(f => libre(f) && (f.q || []).some(q => q[0] === id)).sort(porFecha);
   const fs = mias.filter(f => f.r !== 1), ds = mias.filter(f => f.r === 1), en = i => F.get(i)?.q?.some(q => q[0] === id);
   const ls = D.libros.filter(b => b.q.includes(id) || b.h.some(x => en(x[1]))), vs = D.videos.filter(v => v.q.some(q => q[0] === id));
@@ -388,19 +406,20 @@ function cuadro(f, cara, li) {
 }
 // Panel que se sube y se baja con el dedo desde el asa: oculto, a media altura, en toda la pantalla o donde se lo deje
 function panel(asa, cont, zona, clave, medio) {
-  const tot = () => zona.clientHeight + cont.clientHeight, caja = zona.parentElement; let fr = guardado(clave), d = null, tap = 0;
+  const caja = zona.parentElement, tot = () => zona.clientHeight + cont.clientHeight, alLado = () => getComputedStyle(caja).getPropertyValue('--lat').trim() === '1'; caja.classList.add('conp'); let fr = guardado(clave), d = null, tap = 0;
   if (typeof fr !== 'number' || !(fr >= 0 && fr <= 1)) fr = medio; let ult = fr || medio;
-  const pon = (f, anim) => { fr = f; if (f) ult = f; cont.classList.toggle('mueve', !anim); cont.style.height = px(Math.round(tot() * f)); cont.inert = !f; caja.classList.toggle('cer', !f); asa.setAttribute('aria-expanded', String(!!f)); };
+  const pon = (f, anim) => { fr = f; if (f) ult = f; cont.classList.toggle('mueve', !anim); cont.style.height = alLado() ? '0px' : px(Math.round(tot() * f)); cont.inert = !f; caja.classList.toggle('cer', !f); asa.setAttribute('aria-expanded', String(!!f)); };
   const deja = f => { pon(f, true); guardado(clave, f); }, alterna = () => deja(fr ? 0 : ult > .95 ? medio : ult);
-  asa.addEventListener('pointerdown', e => { try { asa.setPointerCapture(e.pointerId); } catch (x) { /* ya se levantó */ } d = {y: e.clientY, h: cont.clientHeight, t: tot(), v: 0, yu: e.clientY, tu: e.timeStamp, m: 0}; });
+  asa.addEventListener('pointerdown', e => { try { asa.setPointerCapture(e.pointerId); } catch (x) { /* ya se levantó */ } d = {lat: alLado(), x: e.clientX, y: e.clientY, h: cont.clientHeight, t: tot(), v: 0, yu: e.clientY, tu: e.timeStamp, m: 0}; });
   asa.addEventListener('pointermove', e => {
-    if (!d) return; d.m = Math.max(d.m, Math.abs(e.clientY - d.y)); if (d.m < 6) return;
+    if (!d) return; d.m = Math.max(d.m, Math.abs(d.lat ? e.clientX - d.x : e.clientY - d.y)); if (d.lat) return; if (d.m < 6) return;
     d.v = d.v * .4 + (d.yu - e.clientY) / Math.max(1, e.timeStamp - d.tu) * .6; d.yu = e.clientY; d.tu = e.timeStamp;
     cont.classList.add('mueve'); caja.classList.remove('cer'); cont.style.height = px(Math.max(0, Math.min(d.t, d.h + d.y - e.clientY)));
   });
   const sube = e => {
     if (!d) return; const o = d; d = null; tap = e.timeStamp;
     if (o.m < 6) { if (e.type === 'pointerup') alterna(); return; }
+    if (o.lat) return deja(e.clientX > o.x ? 0 : ult);  // al costado: se abre o se cierra
     let f = cont.clientHeight / Math.max(1, o.t); if (e.timeStamp - o.tu > 90) o.v = 0;
     if (Math.abs(o.v) > .5) f = o.v > 0 ? [medio, 1].find(x => x > f) || 1 : [medio, 0].find(x => x < f) || 0; else if (f < .1) f = 0; else if (f > .88) f = 1;
     deja(f);
