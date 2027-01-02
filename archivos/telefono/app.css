@@ -179,3 +179,4 @@ iframe{max-width:900px}.sel{max-width:340px}
 .he{border-left:3px solid var(--suave);padding:0 0 20px 18px;position:relative;min-height:56px}.he::before{content:"";position:absolute;left:-9px;top:5px;width:15px;height:15px;border-radius:50%;background:var(--ac);border:2px solid var(--papel)}.an4:last-child .he{border-color:#0000}
 .he>div:not(.fo4),.he>button{display:flex;gap:9px;width:100%;padding:1px 0 5px;line-height:1.45}.he>button{color:var(--ac);min-height:34px}.he i{font-style:normal;width:16px;text-align:center;flex:none;color:var(--gris)}.he small{color:var(--gris);font-size:11.5px}
 .fo4{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}.fo4 .ft{width:74px}
+[data-m]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}[data-m] img{-webkit-user-drag:none;pointer-events:none}
