@@ -181,3 +181,9 @@ iframe{max-width:900px}.sel{max-width:340px}
 .fo4{display:flex;flex-wrap:wrap;gap:8px;padding-top:6px}.fo4 .ft{width:74px}
 [data-m]{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;touch-action:manipulation}[data-m] img{-webkit-user-drag:none;pointer-events:none}
 .tapa,.menu,.menu *,canvas,button{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.cu img{pointer-events:auto;-webkit-touch-callout:default}#ver.etq .cu img{pointer-events:none}
+.copia{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:12px 0 calc(var(--aba) + 20px)}.copia img{max-width:100%;max-height:100%;object-fit:contain;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+.sug{border:1px solid var(--linea);border-radius:10px;margin-top:5px;overflow:hidden;background:var(--hoja)}.sug button{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sug button+button{border-top:1px solid var(--suave)}
+.da .sug{background:#2b2118;border-color:#6d5b45}.da .sug button{color:#f3e6cc;border-color:#4a3c2b}
+.acc.pel{border-color:#a11d12;color:#a11d12}.da .acc.pel{border-color:#d9806f;color:#f0a293}
+.pts{min-width:44px;min-height:44px;text-align:center;color:var(--ac)}.pare{margin-top:14px}.pare h3{margin:0 0 4px}
