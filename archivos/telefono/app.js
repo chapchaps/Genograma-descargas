@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s), main = $('#main'), ver = $('#ver');
 let D = null, P = new Map(), F = new Map(), etag = '', limpiar = null, lmap = null;
 const guardado = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
 const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches, px = e => e + 'px';
-const pos = {}, est = {pq: '', pf: 'todas', po: 'fecha', fq: '', bq: '', rs: 'todo', arbol: 0, cerca: 0};
+const pos = {}, est = {pq: '', pf: 'todas', po: 'carga', fq: '', bq: '', rs: 'todo', arbol: 0, cerca: 0};
 
 function h(tag, at, ...kids) {
   const e = document.createElement(tag);
@@ -275,7 +275,7 @@ function vFotos() {
     g.replaceChildren(...[h('p', {cls: 'gr', style: 'margin-bottom:8px'}, plural(fs.length, 'foto', 'fotos')), fs.length ? galeria(fs) : h('p', {cls: 'vac'}, 'No hay fotos para mostrar.')].flat(9).filter(Boolean));
   };
   const filas = h('div'), botones = () => filas.replaceChildren(chips([['todas', 'Todas'], ['clas', 'Clasificadas'], ['sin', 'Sin clasificar'], ['albumes', 'Álbumes']], est.pf, v => { est.pf = v; botones(); pinta(); }),
-    est.pf === 'albumes' ? '' : chips([['fecha', 'Por fecha'], ['carga', 'Últimas cargadas']], est.po, v => { est.po = v; botones(); pinta(); }));
+    est.pf === 'albumes' ? '' : chips([['carga', 'Últimas cargadas'], ['fecha', 'Por fecha']], est.po, v => { est.po = v; botones(); pinta(); }));
   main.replaceChildren(h('div', {cls: 'fila'}, buscador('fq', 'Buscar por persona, lugar o texto', pinta)), filas, g); botones(); pinta();
 }
 function vAlbum(id) {
@@ -443,7 +443,13 @@ function cuadro(f, cara, li) {
   o.llego = new Promise(ok => { o.vino = ok; }); o.img = () => im;
   o.caja = () => { const W = li.clientWidth, H = li.clientHeight; if (!im || !im.naturalWidth) return null; const k = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, a = im.naturalHeight * k; return {x: (W - w) / 2, y: (H - a) / 2, w, h: a}; };
   o.listo = -1; o.carga(0); pide = 0; o.nitida = () => { if (pide < 1) o.carga(1); };
-  o.nombres = si => { o.marcas.forEach(m => m[0].remove()); o.marcas = []; if (si && cara === 'p') for (const [p, x, y] of F.get(f.i)?.q || []) if (x != null && y != null && P.has(p)) { const m = h('i', {}, P.get(p).n); o.marcas.push([m, x, y]); o.el.append(m); } o.pone(); };
+  o.nombres = si => { o.marcas.forEach(m => m[0].remove()); o.marcas = []; if (si && cara === 'p') for (const [p, x, y] of F.get(f.i)?.q || []) if (x != null && y != null && P.has(p)) { const m = h('i', {}, P.get(p).n); m.dataset.p = p; o.marcas.push([m, x, y]); o.el.append(m); } o.frente(o.sel); o.pone(); };
+  // La etiqueta que se toca pasa adelante; si ya lo está y tapa a otra, pasa la de abajo. En un lugar sin etiquetas, ninguna
+  o.frente = p => { o.sel = p; for (const [m] of o.marcas) { const si = m.dataset.p === String(p); m.classList.toggle('sel', si); if (si) o.el.append(m); } };
+  o.tocaNombre = (X, Y) => {
+    const r = li.getBoundingClientRect(), en = [...o.el.querySelectorAll('i')].filter(m => { const c = m.getBoundingClientRect(); return X >= c.left - r.left - 4 && X <= c.right - r.left + 4 && Y >= c.top - r.top - 6 && Y <= c.bottom - r.top + 6; });
+    const otra = en.filter(m => !m.classList.contains('sel')); if (otra.length) o.frente((en.length > otra.length ? otra[0] : otra[otra.length - 1]).dataset.p); else if (!en.length) o.frente(null); return otra.length > 0;
+  };
   return o;
 }
 // Panel que se sube y se baja con el dedo desde el asa: oculto, a media altura, en toda la pantalla o donde se lo deje
@@ -600,7 +606,7 @@ function armaVisor(lista, i, libro, nuevas) {
       let a = desde + dx; if (!lista[i + (a < 0 ? 1 : -1)]) a *= .32; corre(a); return true; },
     suelta: (dx, dy, vx) => { if (gira) return true; if (hoja) { const si = hoja.q > .35 || (Math.abs(vx) > .3 && vx * hoja.d < 0 && hoja.q > .03); sigue(si, si ? 420 * (1 - hoja.q) + 120 : 240); return true; }
       if (!x) return t.z <= 1.01; const d = x < 0 ? 1 : -1; if (Math.abs(x) > W() * .35 || (Math.abs(vx) > .3 && vx * d < 0 && Math.abs(x) > 12)) ir1(d, 260); else corre(0, 220); return true; },
-    toque: (a, b) => { clearTimeout(toque); if (etq) toque = setTimeout(() => vivo && marca(a, b), 310); }, doble: (a, b, zoom) => { clearTimeout(toque); zoom(a, b, t.z > 1.01 ? 1 : 2.5); }});
+    toque: (a, b) => { clearTimeout(toque); if (!etq) act().tocaNombre(a, b); else toque = setTimeout(() => vivo && (!ubica && act().tocaNombre(a, b) || marca(a, b)), 310); }, doble: (a, b, zoom) => { clearTimeout(toque); zoom(a, b, t.z > 1.01 ? 1 : 2.5); }});
   const todas = async () => { let si = true; for (const x of nuevas.values()) si = await x.guarda(true) && si; return si; };
   const cierra = async e => { if (nuevas && !(e.currentTarget.disabled = true, document.activeElement?.blur(), await todas().finally(() => { cierraB().disabled = false; })) && !confirm('Hay datos que no se pudieron guardar. ¿Cerrar igual y perderlos?')) return; if (!vivo) return; cerrada = true; cerrarVisor(); history.back(); }, cierraB = () => ver.querySelector('.b button');
   // Con el teclado abierto: lo que queda a la vista, con la foto chica arriba y el campo siempre visible
