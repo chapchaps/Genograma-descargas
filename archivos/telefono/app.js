@@ -26,7 +26,7 @@ const DIB = {
   tag: 'M3 12V4h8l10 10-8 8zM7.500 8h.01', sub: 'M12 16V4M7 9l5-5 5 5M4 20h16', per2: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21c0-4.500 3.500-7 8-7s8 2.500 8 7',
   edi: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', ojo: 'M2.500 12s3.500-6 9.500-6 9.500 6 9.500 6-3.500 6-9.500 6-9.500-6-9.500-6M12 14.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5', cap: 'M8 8h12v12H8zM16 8V4H4v12h4',
   alb: 'M3 8h13v13H3zM7 8V4h14v13h-5M3 17l4-4 3 3 2-2 4 4', cor: 'M7 2v15h15M2 7h15v15', lin: 'M6 3v18M4 7h4M4 13h4M4 19h4M12 7h9M12 13h6M12 19h8', num: 'M3 20h18M6 20v-7M12 20V5M18 20v-10', izq: 'M4 10h10a6 6 0 0 1 0 12h-3M4 10l5-5M4 10l5 5', der: 'M20 10H10a6 6 0 0 0 0 12h3M20 10l-5-5M20 10l-5 5',
-  lup: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13M15.500 15.500L21 21', com: 'M12 3v12M8 7l4-4 4 4M6 11H4v10h16V11h-2', bas: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6', dor: 'M4 5h16v14H4zM8 10h8M8 14h5', par: 'M7 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M17 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M7 14v5h10v-5',
+  lup: 'M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13M15.500 15.500L21 21', bas: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6', dor: 'M4 5h16v14H4zM8 10h8M8 14h5', par: 'M7 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M17 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M7 14v5h10v-5',
   mas: 'M12 5v14M5 12h14', men: 'M5 12h14', tod: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'};
 function ic(n) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
@@ -64,7 +64,7 @@ addEventListener('popstate', e => {
 });
 let E = null, callado = false, avT, sinRed = false;
 const hayRed = () => { if (sinRed) { sinRed = false; aviso(''); } };  // no borrar otros avisos
-function aviso(t, bot, fn) { const a = $('#aviso'); a.replaceChildren(...[t, bot && h('button', {onclick: () => { aviso(''); fn(); }}, bot)].filter(Boolean)); a.hidden = !t; clearTimeout(avT); if (t) avT = setTimeout(() => { a.hidden = true; }, 5000); }
+function aviso(t, bot, fn) { const a = $('#aviso'); a.replaceChildren(...[t, bot && h('button', {onclick: () => { aviso(''); fn(); }}, bot), t && h('button', {cls: 'cie', 'aria-label': 'Cerrar este aviso', onclick: () => aviso('')}, '✕')].filter(Boolean)); a.hidden = !t; clearTimeout(avT); if (t) avT = setTimeout(() => { a.hidden = true; }, 5000); }
 
 // Pantalla de carga, como la de la PC: se va cuando ya hay algo para mostrar
 const t0 = performance.now();
@@ -418,6 +418,8 @@ function cerrarVisor() {
   if (!V) return; V.fin(); V = null; const fuera = () => { if (!V) { ver.hidden = true; ver.replaceChildren(); } };
   if (quieto()) return fuera(); ver.classList.add('sale'); ver.animate([{opacity: 1}, {opacity: 0}], {duration: 170, fill: 'forwards'}); setTimeout(() => { ver.getAnimations().forEach(a => a.cancel()); fuera(); }, 160);
 }
+// La imagen incrustada en la página: al compartir, el iPhone manda la foto; con una dirección común manda el link como texto
+const incrusta = async u => { try { const r = await fetch(u); if (!r.ok) return u; const b = await r.blob(); return await new Promise((ok, no) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = no; l.readAsDataURL(b); }); } catch (e) { return u; } };
 // Una foto en la tira. Va subiendo de calidad: miniatura, pantalla completa y, al agrandarla, el archivo en su tamaño real
 function cuadro(f, cara, li) {
   const o = {f, cara, t: {x: 0, y: 0, z: 1}, niv: 0, real: 0, el: h('div', {cls: 'cu'}), marcas: []}, NIV = ['s', 'l', 'o']; let zs = 1, im = null, pide = 0, tz = 0;
@@ -434,9 +436,9 @@ function cuadro(f, cara, li) {
   };
   const entra = (g, n) => { if (n < o.niv || o.listo > n) return; if (im) sacaImg(im); o.el.prepend(g); im = g; o.listo = n; o.pone(); o.vino(); o.cargando && o.cargando(false); };
   o.carga = n => {
-    if (n <= pide && im) return; pide = Math.max(pide, n); const g = h('img', {alt: n ? f.d || 'Foto' : '', draggable: 'false', src: img(cara, f.i, NIV[n], f.v)});
+    if (n <= pide && im) return; pide = Math.max(pide, n); const g = h('img', {alt: n ? f.d || 'Foto' : '', draggable: 'false'}), u = img(cara, f.i, NIV[n], f.v);
     if (n === 2 && o.cargando) o.cargando(true);
-    (g.decode ? g.decode() : new Promise((ok, no) => { g.onload = ok; g.onerror = no; })).then(() => entra(g, n), () => { if (n === 2) { o.cargando && o.cargando(false); } });
+    (n ? incrusta(u) : Promise.resolve(u)).then(x => { g.src = x; return g.decode ? g.decode() : new Promise((ok, no) => { g.onload = ok; g.onerror = no; }); }).then(() => entra(g, n), () => { if (n === 2) { o.cargando && o.cargando(false); } });
   };
   o.llego = new Promise(ok => { o.vino = ok; }); o.img = () => im;
   o.caja = () => { const W = li.clientWidth, H = li.clientHeight; if (!im || !im.naturalWidth) return null; const k = Math.min(W / im.naturalWidth, H / im.naturalHeight), w = im.naturalWidth * k, a = im.naturalHeight * k; return {x: (W - w) / 2, y: (H - a) / 2, w, h: a}; };
@@ -579,7 +581,7 @@ function armaVisor(lista, i, libro, nuevas) {
       etq && cara === 'p' ? [h('p', {cls: 'gr'}, 'Tocá en la foto a cada persona y elegí quién es.'), q.map(x => filaE(f, x)), accion('mas', 'Agregar sin ubicar', () => etiqueta(f, null)), accion('tag', 'Terminar de etiquetar', () => ponEtq(false), {'aria-pressed': 'true'})] : q.length && gente(q.map(p => p[0])),
       !etq && puedeF() && cara === 'p' && accion('tag', 'Etiquetar personas', () => ponEtq(true)), !etq && q.some(p => p[1] != null) && cara === 'p' && accion('ojo', tags ? 'Ocultar nombres en la foto' : 'Mostrar nombres en la foto', () => { tags = !tags; datos(); }, {'aria-pressed': String(tags)}),
       !etq && puedeF() && cara === 'p' && accion('per2', 'Usar como foto de perfil', () => fotoPerfil(f)),
-      !etq && accion('com', 'Copiar o compartir', () => hojaCopia(f, cara)), !etq && puede5() && !f.rb && cara === 'p' && accion('dor', 'Agregar el dorso', () => ponDorso(f)),
+      !etq && puede5() && !f.rb && cara === 'p' && accion('dor', 'Agregar el dorso', () => ponDorso(f)),
       !etq && puede4() && !sobre && accion('cor', cara === 'b' ? 'Recortar o girar el dorso' : 'Recortar o girar', () => cortaFoto(f, cara)),
       !etq && puede4() && !f.o && cara === 'p' && [accion('alb', 'Agregar a un álbum', () => aAlbum(f)), deAlbumes(f)],
       !etq && otras.map(y => accion('cap', y.d ? 'Otra versión: ' + y.d : 'Otra versión', () => { lista = lista.slice(); lista[i] = {f: y.i, t: it.t}; cara = 'p'; rehace(); })),
@@ -1160,10 +1162,6 @@ function ponDorso(f) {  // directo desde un toque: si no, el iPhone no abre el s
     await hace('dorso', {f: f.i, k}, 'Dorso agregado.');
   }); i.click();
 }
-// La imagen sola, sin los gestos del visor. Copiar y compartir son los del teléfono: a una página sin https no se los deja usar
-const hojaCopia = (f, cara) => conHoja(() => encima((s, ya) => {
-  s.classList.add('osc'); s.append(h('div', {cls: 'cabl'}, h('b', {}, 'Copiar o compartir'), h('button', {onclick: () => ya(null)}, 'Cerrar')), h('p', {cls: 'gr'}, 'Mantené el dedo apoyado en la imagen y elegí copiar, compartir o guardar.'), h('div', {cls: 'copia'}, h('img', {src: img(cara, f.i, 'o', f.v), alt: f.d || 'Foto'})));
-}));
 function vParentesco(id) {
   const r = est.rel = est.rel && (!id || est.rel[0] === id) ? est.rel : [id, 0]; for (const k of [0, 1]) if (!P.has(r[k])) r[k] = 0;
   marco('Parentesco', true);
@@ -1204,7 +1202,7 @@ function accF(f, el) {
   const a = D.albumes.find(x => aca === '#/album/' + x.i && x.f.includes(f.i));
   return [['Abrir', () => el.click()], puedeF() && ['Etiquetar personas', () => { el.click(); V?.etiqueta(); }], puede() && ['Editar datos', () => edDatos('f', f.i)], puedeF() && ['Usar como foto de perfil', () => fotoPerfil(f)], puede4() && ['Recortar o girar', () => cortaFoto(f, 'p')],
     puede4() && !f.o && ['Agregar a un álbum', () => aAlbum(f)], puede4() && a && ['Quitar de este álbum', () => confirm(`¿Quitar esta foto del álbum «${a.n}»? La foto no se borra.`) && album('quitar', a.i, '', [f.i], `Quitada de «${a.n}».`)],
-    ['Copiar o compartir', () => hojaCopia(f, 'p')], puede5() && !f.rb && ['Agregar el dorso', () => ponDorso(f)], puede5() && [f.r === 1 ? 'Eliminar recuerdo' : 'Eliminar foto', () => borraFoto(f)]].filter(Boolean);
+    puede5() && !f.rb && ['Agregar el dorso', () => ponDorso(f)], puede5() && [f.r === 1 ? 'Eliminar recuerdo' : 'Eliminar foto', () => borraFoto(f)]].filter(Boolean);
 }
 async function menuDe(el) {
   const t = el.dataset.m[0], i = +el.dataset.m.slice(1), de = (l, k, u) => { const x = l.find(y => y.i === i); return x && [x.n, [['Abrir', () => ir(u + i)], puede() && ['Editar datos', () => edDatos(k, i)]].filter(Boolean)]; };
